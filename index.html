@@ -75,6 +75,7 @@
     <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
       <label><input type="checkbox" id="manualHarmony"> 코드 직접 지정</label><label><input type="checkbox" id="keyboard" checked> 건반 반주</label><label>마디별 코드 <input id="rewriteChords" value="C G Am F"></label><small>한 마디에 코드 하나씩 공백으로 구분하세요. 진행이 끝나면 처음부터 반복합니다.</small></div></details>
     <button id="rewriteMusic">현재 구간에 추천 BPM·코드 적용</button>
+    <label>재작곡 베이스 <select id="rewriteBass"><option value="simple">단순 베이스</option><option value="rhythm">원곡 리듬 살리기</option></select></label>
     <p id="rewriteSummary"></p>
     <div class="row"><button class="primary" id="rewritePlay" disabled>추천 재작곡</button><button id="compare" disabled>같은 구간 합쳐 듣기</button>
       <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
@@ -1151,6 +1152,52 @@ function nearestChordKey(key, tones) {
   }
 }
 
+const bassProgram = 33; // GM fingered electric bass (zero-based).
+
+function lowBassKey(target, tones) {
+  let best;
+  for (let key = 28; key <= 52; key++) {
+    if (tones.includes(key % 12) && (best === undefined || Math.abs(key - target) < Math.abs(best - target))) best = key;
+  }
+  if (best === undefined) throw Error('베이스를 만들 수 없는 화음이에요. 마디별 코드를 확인하세요.');
+  return best;
+}
+
+function arrangeBass(source, chords, length, simple) {
+  let previousKey = Math.min(40, Math.max(28, source[0].key));
+  if (simple) {
+    return Array.from({length}, (_, bar) => {
+      const root = chords[bar % chords.length][0];
+      previousKey = lowBassKey(previousKey, [root]);
+      return {role:'bass', key:previousKey, beat:bar * 4, beats:bar === length - 1 ? 4 : 3.5, velocity:76};
+    });
+  }
+  const notes = [];
+  const end = length * 4;
+  for (const [i, note] of source.entries()) {
+    const bar = Math.floor(note.beat / 4);
+    const chord = chords[bar % chords.length];
+    const last = notes.at(-1);
+    const first = !last || Math.floor(last.beat / 4) !== bar;
+    const ending = i === source.length - 1 && bar === length - 1;
+    const strong = Math.abs(note.beat - Math.round(note.beat / 2) * 2) < .06;
+    const target = previousKey * .8 + Math.max(28, Math.min(52, note.key)) * .2;
+    const key = lowBassKey(target, first || strong || ending ? [chord[0]] : chord);
+    const beats = ending ? end - note.beat : Math.min(note.beats, (bar + 1) * 4 - note.beat);
+    if (!first && last.key === key && note.beat - last.beat < .5) {
+      last.beats = Math.max(last.beats, note.beat + beats - last.beat);
+      continue;
+    }
+    notes.push({...note, role:'bass', key, beats, velocity:Math.round(24 + note.velocity * .55)});
+    previousKey = key;
+  }
+  const last = notes.at(-1);
+  if (last.beat < end - 4) {
+    notes.push({...last, beat:end - 4, beats:4, key:lowBassKey(last.key, [chords[(length - 1) % chords.length][0]])});
+  }
+  return notes;
+}
+
 function recompose(bpm) {
   const [lead, rhythm] = modes.rewrite;
   const melody = pitchedOnsets(lead.readNotes(), -1);
@@ -1162,25 +1209,9 @@ function recompose(bpm) {
   const chords = harmony.symbols.split(/\s+/).map(readChord);
   const resolution = rhythm.track().ppqn;
   const ppqn = resolution * Math.ceil(960 / resolution);
-  let previousBass = Math.min(55, bass[0].key);
-  const adjustedBass = bass.map((note, index) => {
-    const bar = Math.floor(note.beat / 4);
-    const first = !index || Math.floor(bass[index - 1].beat / 4) !== bar;
-    const chord = chords[bar % chords.length];
-    const tones = first || Math.abs(note.beat % 4 - 2) < .06 ? chord.slice(0, 1) : chord;
-    const target = Math.round(previousBass * .75 + Math.min(55, note.key) * .25);
-    previousBass = nearestChordKey(target, tones);
-    return { ...note, key: previousBass };
-  });
-  const finalRoot = chords[(length - 1) % chords.length][0];
-  const last = adjustedBass.at(-1);
   const endBeat = length * 4;
-  if (last.beat < endBeat - 4) {
-    adjustedBass.push({...last, beat: endBeat - 2, beats: 2, key: nearestChordKey(last.key, [finalRoot])});
-  } else {
-    last.key = nearestChordKey(last.key, [finalRoot]);
-    last.beats = endBeat - last.beat;
-  }
+  const simple = $('rewriteBass').value === 'simple';
+  const adjustedBass = arrangeBass(bass, chords, length, simple);
   // A multiple of the source bass resolution keeps its entrances exact on export.
   const notes = [rewriteMelody(melody.map(n => ({...n, role: 'melody'})), length, chords), adjustedBass].flatMap(track => {
     const endTick = length * 4 * ppqn;
@@ -1190,7 +1221,7 @@ function recompose(bpm) {
       const limit = starts[index + 1] ?? endTick;
       if (start === limit) return [];
       const end = Math.min(limit, Math.max(start + 1, Math.round((note.beat + note.beats) * ppqn)));
-      return [{ ...note, program: note.role === 'bass' ? 33 : 0, channel: 0, beat: start / ppqn, beats: (end - start) / ppqn }];
+      return [{ ...note, program: note.role === 'bass' ? bassProgram : 0, channel: note.role === 'bass' ? 2 : 0, beat: start / ppqn, beats: (end - start) / ppqn }];
     });
   });
   const leadNotes = notes.filter(n => n.role === 'melody');
@@ -1212,12 +1243,10 @@ function recompose(bpm) {
       }
     }
   }
-  const changed = bass.filter((n,i) => n.key !== adjustedBass[i].key).length;
   const originalPitches = new Map(melody.map(n => [Math.round(n.beat * ppqn), n.key]));
   const kept = leadNotes.filter(n => n.beat < endBeat - 4 && originalPitches.get(Math.round(n.beat * ppqn)) === n.key).length;
   const summary = [harmony.explanation, harmony.symbols, '종지 전 멜로디 음높이·시작점 ' + kept + '개 유지', '마지막 마디 음형 변형',
-    '베이스 음높이 ' + changed + '개 조정'];
-  if (adjustedBass.length > bass.length) summary.push('종지 베이스음 추가');
+    (simple ? '단순 베이스 · 마디별 근음 ' : '원곡 리듬 베이스 · ') + adjustedBass.length + '음'];
   if (notes.some(n => n.role === 'keys')) summary.push('건반 반주 추가');
   return { notes, bpm, ppqn, length, summary:summary.join(' · ') };
 }
@@ -1236,6 +1265,12 @@ $('rewritePlay').onclick = () => {
     $('rewriteStatus').textContent = '재작곡 재생 준비 중…';
     playBars(rewrite, result.notes, result.bpm, result.length);
   } catch (error) { $('rewriteStatus').textContent = error.message; }
+};
+
+$('rewriteBass').onchange = () => {
+  const replay = rewrite.running && playbackLabel === '재작곡';
+  invalidateRewrite();
+  if (replay) $('rewritePlay').click();
 };
 
 $('compare').onclick = () => {
@@ -1286,7 +1321,7 @@ function midiBytes(notes, bpm, length, ppqn = 960) {
       : note.role === 'second' ? 'Track 2' : 'Track 1')
       + (ch === 9 ? ' Drums' : '');
     if (!groups.has(name)) groups.set(name, ch === 9 ? [] : [
-      { tick: 0, order: -1, bytes: [192 | ch, note.role === 'bass' ? 33 : 0] }
+      { tick: 0, order: -1, bytes: [192 | ch, note.role === 'bass' ? bassProgram : 0] }
     ]);
     const events = groups.get(name);
     const start = Math.min(endTick - 1, Math.round(note.beat * ppqn));
