@@ -73,11 +73,15 @@
     <div class="grid" id="rewriteChoices"></div>
 
     <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
-      <label><input type="checkbox" id="manualHarmony"> 코드 직접 지정</label><label><input type="checkbox" id="keyboard" checked> 건반 반주</label><label>마디별 코드 <input id="rewriteChords" value="C G Am F"></label><small>한 마디에 코드 하나씩 공백으로 구분하세요. 진행이 끝나면 처음부터 반복합니다.</small></div></details>
+      <label><input type="checkbox" id="manualHarmony"> 코드 직접 지정</label><label><input type="checkbox" id="keyboard" checked> 건반 반주</label><label>마디별 코드 <input id="rewriteChords" value="C G Am F"></label><small>한 마디에 코드 하나씩 공백으로 구분하세요. 진행이 끝나면 처음부터 반복합니다.</small></div><h3>자동 베이스 후보</h3><p>각 파일의 시작 마디부터 2마디씩 비교합니다. 지정한 파일에 쓸 음이 없으면 낮은 근음이나 쉼을 사용합니다.</p>
+      <fieldset><legend>파일 1</legend><div class="row" id="bassCandidates0"></div></fieldset>
+      <fieldset><legend>파일 2</legend><div class="row" id="bassCandidates1"></div></fieldset>
+      <div class="row"><label>구간 번호 <input id="bassSection" type="number" min="1" value="1"></label>
+      <span id="sectionRange"></span><label>베이스 출처 <select id="sectionSource"><option value="auto">자동</option><option value="1">파일 1</option><option value="2">파일 2</option><option value="simple">간단한 저음</option><option value="none">베이스 없음</option></select></label></div></details>
     <button id="rewriteMusic">현재 구간에 추천 BPM·코드 적용</button>
-    <label>재작곡 베이스 <select id="rewriteBass"><option value="simple">단순 베이스</option><option value="rhythm">원곡 리듬 살리기</option></select></label>
+    <label>재작곡 베이스 <select id="rewriteBass"><option value="auto">자동 베이스 편곡</option><option value="simple" selected>단순 베이스</option><option value="rhythm">원곡 리듬 살리기</option></select></label>
     <p id="rewriteSummary"></p>
-    <div class="row"><button class="primary" id="rewritePlay" disabled>추천 재작곡</button><button id="compare" disabled>같은 구간 합쳐 듣기</button>
+    <div class="row"><button class="primary" id="rewritePlay" disabled>추천 재작곡</button><button id="autoArrange" disabled>자동 베이스로 재작곡</button><button id="compare" disabled>같은 구간 합쳐 듣기</button>
       <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
     <p id="arrangement"></p>
     <fieldset id="partMixer" hidden><legend>미리듣기 음량</legend>
@@ -87,6 +91,7 @@
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
 </main>
+<script src="./auto-bass.js"></script>
 <script src="./soundfont.js"></script>
 <script>
 'use strict';
@@ -632,7 +637,7 @@ function lengthOf(mode) {
 }
 
 function settingsChanged(mode) {
-  if (mode === 'rewrite') invalidateRewrite();
+  if (mode === 'rewrite') { invalidateRewrite(); showSectionPolicy(); }
   if (mode === 'mix' && mix.running) stopMix();
   for (const choice of modes[mode]) if (choice.player.running) choice.player.reset();
   const bpm = $(mode === 'mix' ? 'bpm' : 'rewriteBpm').value;
@@ -961,13 +966,19 @@ function refreshPairSuggestions() {
 }
 
 function refreshFile(index) {
+  refreshBassCandidates(index);
+  sectionPolicies.clear();
   refreshPairSuggestions();
   for (const [mode, choices] of Object.entries(modes)) {
     for (const c of choices.filter(c => c.fileIndex === index)) c.load();
     const ready = choices.slice(0, 2).every(c => c.track());
     $(mode + 'Play').disabled = !ready;
     if (mode === 'mix') $('save').disabled = !ready;
-    else $('compare').disabled = !ready;
+    else {
+      $('compare').disabled = !ready;
+      $('autoArrange').disabled = !choices[0].track() || !parts[1]?.tracks.length;
+      if ($('rewriteBass').value === 'auto') $('rewritePlay').disabled = $('autoArrange').disabled;
+    }
     $(mode + 'Status').textContent = ready ? '추천 구간을 듣거나 시작 마디를 선택하세요.' : '사용할 MIDI 파일과 4/4 트랙을 선택하세요.';
   }
 }
@@ -1201,19 +1212,21 @@ function arrangeBass(source, chords, length, simple) {
 function recompose(bpm) {
   const [lead, rhythm] = modes.rewrite;
   const melody = pitchedOnsets(lead.readNotes(), -1);
-  const bass = pitchedOnsets(rhythm.readNotes(), 1);
+  const automatic = $('rewriteBass').value === 'auto';
   const length = lengthOf('rewrite');
   const harmony = $('manualHarmony').checked
     ? {symbols: $('rewriteChords').value.trim(), explanation: '직접 지정한 코드'}
     : inferHarmony(melody, length);
   const chords = harmony.symbols.split(/\s+/).map(readChord);
-  const resolution = rhythm.track().ppqn;
+  const resolution = rhythm.track()?.ppqn ?? lead.track().ppqn;
   const ppqn = resolution * Math.ceil(960 / resolution);
   const endBeat = length * 4;
   const simple = $('rewriteBass').value === 'simple';
-  const adjustedBass = arrangeBass(bass, chords, length, simple);
+  const rewritten = rewriteMelody(melody.map(n => ({...n, role:'melody'})), length, chords);
+  const arrangement = automatic ? autoBassArrangement(rewritten, chords, length) : null;
+  const adjustedBass = arrangement?.notes ?? arrangeBass(pitchedOnsets(rhythm.readNotes(), 1), chords, length, simple);
   // A multiple of the source bass resolution keeps its entrances exact on export.
-  const notes = [rewriteMelody(melody.map(n => ({...n, role: 'melody'})), length, chords), adjustedBass].flatMap(track => {
+  const notes = [rewritten, adjustedBass].flatMap(track => {
     const endTick = length * 4 * ppqn;
     const starts = track.map(n => Math.min(endTick - 1, Math.round(n.beat * ppqn)));
     return track.flatMap((note, index) => {
@@ -1246,7 +1259,8 @@ function recompose(bpm) {
   const originalPitches = new Map(melody.map(n => [Math.round(n.beat * ppqn), n.key]));
   const kept = leadNotes.filter(n => n.beat < endBeat - 4 && originalPitches.get(Math.round(n.beat * ppqn)) === n.key).length;
   const summary = [harmony.explanation, harmony.symbols, '종지 전 멜로디 음높이·시작점 ' + kept + '개 유지', '마지막 마디 음형 변형',
-    (simple ? '단순 베이스 · 마디별 근음 ' : '원곡 리듬 베이스 · ') + adjustedBass.length + '음'];
+    (automatic ? '자동 베이스 · ' : simple ? '단순 베이스 · 마디별 근음 ' : '원곡 리듬 베이스 · ') + adjustedBass.length + '음'];
+  if (arrangement) summary.push(arrangement.sources.join(' / '));
   if (notes.some(n => n.role === 'keys')) summary.push('건반 반주 추가');
   return { notes, bpm, ppqn, length, summary:summary.join(' · ') };
 }
@@ -1267,7 +1281,20 @@ $('rewritePlay').onclick = () => {
   } catch (error) { $('rewriteStatus').textContent = error.message; }
 };
 
+$('bassSection').oninput = showSectionPolicy;
+$('sectionSource').onchange = () => {
+  const bar = ($('bassSection').valueAsNumber - 1) * 2;
+  sectionPolicies.set(bar, $('sectionSource').value);
+  invalidateRewrite();
+};
+$('autoArrange').onclick = () => {
+  $('rewriteBass').value = 'auto';
+  invalidateRewrite();
+  $('rewritePlay').disabled = false;
+  $('rewritePlay').click();
+};
 $('rewriteBass').onchange = () => {
+  $('rewritePlay').disabled = $('rewriteBass').value === 'auto' ? $('autoArrange').disabled : !modes.rewrite.every(c=>c.track());
   const replay = rewrite.running && playbackLabel === '재작곡';
   invalidateRewrite();
   if (replay) $('rewritePlay').click();
