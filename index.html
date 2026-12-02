@@ -37,6 +37,8 @@
   .choice p { margin: 6px 0 }
   #rewritePairs { margin-bottom: 18px }
   .pair { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid #42523d; overflow-wrap: anywhere }
+  #partMixer button[aria-pressed=true] { background: #c6e69c; color: #152013 }
+  #partMixer output { min-width: 4ch }
   @media (max-width: 690px) { .grid { grid-template-columns: 1fr } }
 </style>
 <main>
@@ -76,7 +78,11 @@
     <p id="rewriteSummary"></p>
     <div class="row"><button class="primary" id="rewritePlay" disabled>추천 재작곡</button><button id="compare" disabled>같은 구간 합쳐 듣기</button>
       <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
-    <p id="arrangement"></p><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
+    <p id="arrangement"></p>
+    <fieldset id="partMixer" hidden><legend>미리듣기 음량</legend>
+      <div class="row" id="partPresets"></div><div id="partRows"></div>
+      <small>MIDI 저장은 원래 편곡의 음량을 사용합니다.</small>
+    </fieldset><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
 </main>
@@ -226,10 +232,16 @@ let audio;
 
 const activePlayers = new Set();
 
-function makePlayer(volume, update, done) {
+function makePlayer(volume, update, done, levelForRole) {
   let timer, output, gain, token = 0, running = false, position = 0;
   const sources = new Set();
+  const partOutputs = new Map();
   const player = {
+    refreshLevels() {
+      for (const [role, node] of partOutputs) {
+        node.gain.setTargetAtTime(levelForRole(role), audio.currentTime, .015);
+      }
+    },
     get running() { return running; },
     get position() { return position; },
     stop() {
@@ -241,6 +253,8 @@ function makePlayer(volume, update, done) {
         try { source.stop(); } catch {}
       }
       sources.clear();
+      for (const node of partOutputs.values()) node.disconnect();
+      partOutputs.clear();
       output?.disconnect();
       gain?.disconnect();
       output = gain = null;
@@ -262,6 +276,14 @@ function makePlayer(volume, update, done) {
           output?.disconnect();
           output = audio.createGain();
           output.connect(gain);
+          if (levelForRole) {
+            for (const role of new Set(notes.map(n => n.role).filter(Boolean))) {
+              const node = audio.createGain();
+              node.gain.value = levelForRole(role);
+              node.connect(output);
+              partOutputs.set(role, node);
+            }
+          }
           const base = audio.currentTime + .035 - start;
           const end = base + to;
           output.gain.setValueAtTime(0, end);
@@ -289,7 +311,7 @@ function makePlayer(volume, update, done) {
               const at = Math.max(now, base + note.start);
               const remaining = base + note.start + note.duration - at;
               if (remaining <= 0) continue;
-              for (const source of bank.play({ ...note, duration: remaining }, at, output)) {
+              for (const source of bank.play({ ...note, duration: remaining }, at, partOutputs.get(note.role) ?? output)) {
                 sources.add(source);
                 const cleanup = source.onended;
                 source.onended = () => { cleanup(); sources.delete(source); };
@@ -322,13 +344,73 @@ const mix = makePlayer($('mixVolume'), time => {
   $('mixStop').disabled = true;
   $('mixStatus').textContent = error ? error.message : '합쳐 듣기 완료';
 });
+const partNames = {melody: '멜로디', bass: '베이스', keys: '자동 반주'};
+const presets = {
+  '균형': {melody:100, bass:100, keys:100},
+  '멜로디 강조': {melody:100, bass:75, keys:65},
+  '베이스 강조': {melody:75, bass:100, keys:65},
+  '반주 작게': {melody:100, bass:100, keys:40}
+};
+const levels = {...presets['균형']};
+const muted = new Set();
+let solo = null;
+function previewLevel(role) {
+  return (solo ? solo === role : !muted.has(role)) ? levels[role] / 100 : 0;
+}
+
+function showPartControls(notes) {
+  const roles = Object.keys(partNames).filter(role => notes.some(n => n.role === role));
+  if (!roles.includes(solo)) solo = null;
+  const rows = $('partRows'), presetBar = $('partPresets');
+  rows.replaceChildren();
+  presetBar.replaceChildren();
+  const controls = new Map(), buttons = new Map();
+  function sync() {
+    for (const [role, control] of controls) {
+      control.slider.value = levels[role];
+      control.percent.textContent = levels[role] + '%';
+      control.mute.setAttribute('aria-pressed', muted.has(role));
+      control.soloButton.setAttribute('aria-pressed', solo === role);
+    }
+    for (const [name, button] of buttons) {
+      button.setAttribute('aria-pressed', roles.every(role => levels[role] === presets[name][role]));
+    }
+    rewrite.refreshLevels();
+  }
+  for (const [name, values] of Object.entries(presets)) {
+    if (name === '반주 작게' && !roles.includes('keys')) continue;
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.onclick = () => { Object.assign(levels, values); sync(); };
+    buttons.set(name, button);
+    presetBar.append(button);
+  }
+  for (const role of roles) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', partNames[role]);
+    row.innerHTML = '<label><span></span> <input type="range" min="0" max="100"></label> <output></output> <button>음소거</button> <button>혼자 듣기</button>';
+    row.querySelector('span').textContent = partNames[role];
+    const slider = row.querySelector('input'), percent = row.querySelector('output');
+    const [mute, soloButton] = row.querySelectorAll('button');
+    slider.oninput = () => { levels[role] = slider.valueAsNumber; sync(); };
+    mute.onclick = () => { if (muted.has(role)) muted.delete(role); else muted.add(role); sync(); };
+    soloButton.onclick = () => { solo = solo === role ? null : role; sync(); };
+    controls.set(role, {slider, percent, mute, soloButton});
+    rows.append(row);
+  }
+  sync();
+  $('partMixer').hidden = false;
+}
+
 let playbackLabel = '재작곡';
 const rewrite = makePlayer($('mixVolume'), time => {
   $('rewriteStatus').textContent = `${playbackLabel} 재생 중 · ${time.toFixed(1)}초`;
 }, error => {
   $('rewriteStop').disabled = true;
   $('rewriteStatus').textContent = error ? error.message : playbackLabel + ' 재생 완료';
-});
+}, previewLevel);
 let rewriteResult;
 
 function stopRewrite() {
@@ -341,6 +423,7 @@ function invalidateRewrite() {
   if (rewrite.running) stopRewrite();
   if (!rewriteResult) return;
   $('arrangement').textContent = '';
+  $('partMixer').hidden = true;
   rewriteResult = null;
   $('rewriteSave').disabled = true;
   $('rewriteStatus').textContent = '설정이 바뀌었습니다. 재작곡 결과를 다시 들어보세요.';
@@ -1142,10 +1225,11 @@ function recompose(bpm) {
 $('rewritePlay').onclick = () => {
   try {
     const bpm = selectedBpm('rewrite');
-    const result = recompose(bpm);
+    const result = rewriteResult ?? recompose(bpm);
     stopAll();
     playbackLabel = '재작곡';
     rewriteResult = result;
+    showPartControls(result.notes);
     $('arrangement').textContent = result.summary;
     $('rewriteSave').disabled = false;
     $('rewriteStop').disabled = false;
