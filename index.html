@@ -42,7 +42,7 @@
 <main>
   <h1>MIDI Room</h1>
   <p>MIDI 파일 두 개를 열고, 원하는 트랙과 구간을 들어보세요.</p>
-  <div class="row"><button id="stopAll">모두 정지</button><label>구간 재생 음량 <input id="mixVolume" type="range" min="0" max="100" value="100"></label></div>
+  <div class="row"><button id="stopAll">모두 정지</button><label>전체·구간 재생 음량 <input id="mixVolume" type="range" min="0" max="100" value="100"></label></div>
   <div class="grid" id="files"></div>
   <section class="mix" id="mixPanel">
     <h2>두 트랙 합쳐 듣기</h2>
@@ -54,6 +54,7 @@
       <label>베이스 음높이 <select id="bassMode"><option value="original">원본</option><option value="follow">화음에 맞춤</option></select></label></details>
     <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="bpm" type="number" min="30" max="300" value="90"></label>
       </div></details>
+    <button id="mixMusic">현재 구간에 추천 BPM 적용</button>
     <p id="mixSummary"></p>
     <div class="row"><button class="primary" id="mixPlay" disabled>합쳐 듣기</button>
       <button id="mixStop" disabled>정지</button><button id="save" disabled>MIDI 저장</button></div>
@@ -70,6 +71,7 @@
 
     <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
       <label>마디별 코드 <input id="rewriteChords" value="C G Am F"></label><small>한 마디에 코드 하나씩 공백으로 구분하세요. 진행이 끝나면 처음부터 반복합니다.</small></div></details>
+    <button id="rewriteMusic">현재 구간에 추천 BPM·코드 적용</button>
     <p id="rewriteSummary"></p>
     <div class="row"><button class="primary" id="rewritePlay" disabled>재작곡 결과 듣기</button>
       <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
@@ -725,13 +727,25 @@ function createChoice(mode, fileIndex, role, optional = false) {
       playBars(player, notes, bpm, lengthOf(mode));
     } catch (error) { q('.soloStatus').textContent = error.message; }
   };
-  return {fileIndex, track, readNotes, select, player, render, load, apply,
+  return {fileIndex, track, startBar: () => bar.valueAsNumber, readNotes, select, player, render, load, apply,
     resize() { reason = ''; suggestion = data && recommend(data, $(mode + 'Length').valueAsNumber, needsOnset); }};
 }
 
 for (const mode of ['mix', 'rewrite']) {
   modes[mode] = [0, 1].map(i => createChoice(mode, i, mode === 'mix' ? '함께 들을 트랙' : ['멜로디 재료', '베이스 리듬 재료'][i]));
   if (mode === 'mix') modes.mix.push(createChoice(mode, 1, '추가 베이스', true));
+  $(mode + 'Music').onclick = () => {
+    try {
+      const length = lengthOf(mode);
+      const selections = modes[mode].slice(0, 2).map(choice => {
+        choice.readNotes();
+        return {track: choice.track(), bar: choice.startBar()};
+      });
+      const chords = mode === 'rewrite' && suggestedChords(selections[0].track, selections[0].bar, length);
+      applyMusicSuggestion(mode, suggestedBpm(selections, length), chords);
+      $(mode + 'Status').textContent = '현재 선택 구간의 추천 설정을 적용했어요.';
+    } catch (error) { $(mode + 'Status').textContent = error.message; }
+  };
   const length = $(mode + 'Length');
   length.oninput = () => {
     modes[mode].forEach(c => c.resize());
@@ -747,6 +761,50 @@ for (const mode of ['mix', 'rewrite']) {
 }
 $('rewriteChords').oninput = () => settingsChanged('rewrite');
 $('bassMode').onchange = () => settingsChanged('mix');
+
+function suggestedBpm(selections, length) {
+  const beats = length * 4;
+  const seconds = selections.reduce((sum, {track, bar}) => {
+    const start = (bar - 1) * 4;
+    return sum + track.beatTime(start + beats) - track.beatTime(start);
+  }, 0);
+  return Math.max(30, Math.min(300, Math.round(60 * beats * selections.length / seconds)));
+}
+
+function suggestedChords(track, bar, length) {
+  const names = ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+  const weights = new Map();
+  const notes = pitchedOnsets(crop(track, bar, '', length), -1);
+  for (const note of notes) {
+    const end = Math.min(length * 4, note.beat + note.beats);
+    for (let i = Math.floor(note.beat / 4); i < Math.ceil(end / 4); i++) {
+      if (!weights.has(i)) weights.set(i, new Float64Array(12));
+      const overlap = Math.min(end, (i + 1) * 4) - Math.max(note.beat, i * 4);
+      weights.get(i)[note.key % 12] += overlap * note.velocity;
+    }
+  }
+  let previous = 'C';
+  return Array.from({length}, (_, i) => {
+    const w = weights.get(i);
+    if (!w) return previous;
+    let best = -1, choice = previous;
+    for (let root = 0; root < 12; root++) {
+      for (const third of [4, 3]) {
+        const name = names[root] + (third === 3 ? 'm' : '');
+        const score = w[root] * 1.1 + w[(root + third) % 12] + w[(root + 7) % 12];
+        if (score > best || (score === best && name === previous)) { best = score; choice = name; }
+      }
+    }
+    previous = choice;
+    return choice;
+  }).join(' ');
+}
+
+function applyMusicSuggestion(mode, bpm, chords) {
+  $(mode === 'mix' ? 'bpm' : 'rewriteBpm').value = bpm;
+  if (chords) $('rewriteChords').value = chords;
+  settingsChanged(mode);
+}
 
 function rankedMaterials(part, length, bass) {
   const candidates = [];
@@ -796,6 +854,10 @@ function refreshPairSuggestions() {
     label.textContent = '멜로디 ' + ranges[0] + ' + 베이스 리듬 ' + ranges[1];
     const detail = document.createElement('small');
     detail.textContent = '멜로디 음높이 ' + melody.pitches + '종 · 베이스 진입 ' + bass.attacks + '회';
+    const selections = [melody, bass].map((item, i) => ({track: parts[i].tracks[item.index], bar: item.bar}));
+    const bpm = suggestedBpm(selections, length);
+    const chords = suggestedChords(selections[0].track, melody.bar, length);
+    detail.textContent += ' · 추천 ' + bpm + ' BPM · ' + chords;
     const button = document.createElement('button');
     button.textContent = '이 조합 듣기';
     button.onclick = () => {
@@ -804,6 +866,7 @@ function refreshPairSuggestions() {
         select.value = candidate.index;
         select.onchange();
       });
+      applyMusicSuggestion('rewrite', bpm, chords);
       $('rewritePlay').click();
     };
     row.append(label, detail, button);
@@ -825,16 +888,34 @@ function refreshFile(index) {
 for (let i = 0; i < 2; i++) {
   const panel = document.createElement('section');
   panel.innerHTML = `<h2>파일 ${i + 1}</h2><label>MIDI 파일 열기
-    <input type="file" accept=".mid,.midi,audio/midi"></label><p role="status"></p><div></div>`;
+    <input type="file" accept=".mid,.midi,audio/midi"></label><p role="status"></p><div class="row"><button class="fullPlay" disabled>전체 트랙 재생</button><button class="fullStop" disabled>정지</button><small class="fullState" role="status"></small></div><div class="tracks"></div>`;
   $('files').append(panel);
   const file = panel.querySelector('input'), info = panel.querySelector('p');
-  const list = panel.querySelector('div');
+  const list = panel.querySelector('.tracks');
   const part = { tracks: [], name: "", players: [], load: 0 };
   parts.push(part);
+  const fullPlay = panel.querySelector('.fullPlay'), fullStop = panel.querySelector('.fullStop');
+  const state = panel.querySelector('.fullState');
+  const whole = makePlayer($('mixVolume'), time => {
+    state.textContent = '전체 재생 중 · ' + time.toFixed(1) + '초';
+  }, error => {
+    fullStop.disabled = true;
+    state.textContent = error ? error.message : '전체 재생 완료';
+  });
+  whole.reset = () => { whole.stop(); fullStop.disabled = true; state.textContent = ''; };
+  fullStop.onclick = whole.reset;
+  fullPlay.onclick = () => {
+    stopAll();
+    fullStop.disabled = false;
+    const end = part.tracks.reduce((max, t) => Math.max(max, t.beatTime(t.endBeat)), 0);
+    whole.play(part.tracks.flatMap(t => t.notes), 0, end);
+  };
   file.onchange = async () => {
     const selected = file.files[0];
     if (!selected) return;
     const load = ++part.load;
+    whole.reset();
+    fullPlay.disabled = true;
     if (mix.running) stopMix();
     invalidateRewrite();
     for (const player of part.players) player.stop();
@@ -849,6 +930,7 @@ for (let i = 0; i < 2; i++) {
       const tracks = parseMidi(await selected.arrayBuffer());
       if (load !== part.load) return;
       part.tracks = tracks;
+      fullPlay.disabled = !tracks.length;
       info.textContent = selected.name + ' · 음표가 있는 트랙 ' + tracks.length + '개';
       for (const track of tracks) addTrack(list, track, part.players);
       refreshFile(i);
