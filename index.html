@@ -35,6 +35,8 @@
   .bars button { font-size: .8rem; padding: 5px }
   .bars [aria-pressed=true] { background: #c6e69c; color: #152013 }
   .choice p { margin: 6px 0 }
+  #rewritePairs { margin-bottom: 18px }
+  .pair { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid #42523d; overflow-wrap: anywhere }
   @media (max-width: 690px) { .grid { grid-template-columns: 1fr } }
 </style>
 <main>
@@ -62,6 +64,8 @@
     <div class="row"><label>길이 <input id="rewriteLength" type="number" min="1" value="4"> 마디</label>
       <span class="presets"><button data-bars="4">4마디</button> <button data-bars="8">8마디</button> <button data-bars="16">16마디</button></span>
       <button id="rewriteRecommend">추천 구간 적용</button></div>
+    <h3>추천 트랙 조합</h3>
+    <div id="rewritePairs">두 MIDI 파일을 열면 추천 조합을 볼 수 있어요.</div>
     <div class="grid" id="rewriteChoices"></div>
 
     <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
@@ -731,6 +735,7 @@ for (const mode of ['mix', 'rewrite']) {
   const length = $(mode + 'Length');
   length.oninput = () => {
     modes[mode].forEach(c => c.resize());
+    if (mode === 'rewrite') refreshPairSuggestions();
     settingsChanged(mode);
   };
   for (const button of $(mode + 'Panel').querySelectorAll('[data-bars]')) {
@@ -743,7 +748,71 @@ for (const mode of ['mix', 'rewrite']) {
 $('rewriteChords').oninput = () => settingsChanged('rewrite');
 $('bassMode').onchange = () => settingsChanged('mix');
 
+function rankedMaterials(part, length, bass) {
+  const candidates = [];
+  part.tracks.forEach((track, index) => {
+    if (!track.fourFour) return;
+    const window = recommend(profile(track, true), length, bass);
+    if (!window) return;
+    const notes = pitchedOnsets(crop(track, window.bar, '', length, bass), bass ? 1 : -1);
+    if (!notes.length) return;
+    const pitches = new Set(notes.map(n => n.key)).size;
+    const averageKey = notes.reduce((sum, n) => sum + n.key, 0) / notes.length;
+    const coverage = window.count / length;
+    // Favor moving melodic lines and bass material with repeatable attacks in a lower register.
+    const character = bass
+      ? Math.min(notes.length / (2 * length), 1) + (127 - averageKey) / 127
+      : Math.min(pitches / 5, 1) + averageKey / 127;
+    candidates.push({index, name: track.name, ...window, pitches, attacks: notes.length,
+      score: 3 * coverage + character});
+  });
+  return candidates.sort((a, b) => b.score - a.score).slice(0, 3);
+}
+
+function refreshPairSuggestions() {
+  const list = $('rewritePairs');
+  list.replaceChildren();
+  if (!parts[0]?.tracks.length || !parts[1]?.tracks.length) {
+    list.textContent = '두 MIDI 파일을 열면 추천 조합을 볼 수 있어요.';
+    return;
+  }
+  const length = $('rewriteLength').valueAsNumber;
+  if (!Number.isSafeInteger(length) || length < 1) {
+    list.textContent = '추천을 보려면 길이에 1 이상의 정수를 입력하세요.';
+    return;
+  }
+  const melodies = rankedMaterials(parts[0], length, false);
+  const rhythms = rankedMaterials(parts[1], length, true);
+  const pairs = melodies.flatMap(melody => rhythms.map(bass => ({melody, bass, score: melody.score + bass.score})));
+  if (!pairs.length) {
+    list.textContent = '이 길이로 조합할 수 없어요. 길이를 줄이거나 음표가 있는 4/4 트랙이 담긴 파일을 열어 보세요.';
+    return;
+  }
+  for (const {melody, bass} of pairs.sort((a, b) => b.score - a.score).slice(0, 3)) {
+    const row = document.createElement('div');
+    row.className = 'pair';
+    const ranges = [melody, bass].map(t => t.name + ' (' + t.bar + '~' + (t.bar + length - 1) + '마디)');
+    const label = document.createElement('strong');
+    label.textContent = '멜로디 ' + ranges[0] + ' + 베이스 리듬 ' + ranges[1];
+    const detail = document.createElement('small');
+    detail.textContent = '멜로디 음높이 ' + melody.pitches + '종 · 베이스 진입 ' + bass.attacks + '회';
+    const button = document.createElement('button');
+    button.textContent = '이 조합 듣기';
+    button.onclick = () => {
+      [melody, bass].forEach((candidate, i) => {
+        const select = modes.rewrite[i].select;
+        select.value = candidate.index;
+        select.onchange();
+      });
+      $('rewritePlay').click();
+    };
+    row.append(label, detail, button);
+    list.append(row);
+  }
+}
+
 function refreshFile(index) {
+  refreshPairSuggestions();
   for (const [mode, choices] of Object.entries(modes)) {
     for (const c of choices.filter(c => c.fileIndex === index)) c.load();
     const ready = choices.slice(0, 2).every(c => c.track());
