@@ -41,6 +41,7 @@
 </style>
 <main>
   <h1>MIDI Room</h1>
+  <div role="status" id="soundStatus"></div>
   <p>MIDI 파일 두 개를 열고, 원하는 트랙과 구간을 들어보세요.</p>
   <div class="row"><button id="stopAll">모두 정지</button><label>전체·구간 재생 음량 <input id="mixVolume" type="range" min="0" max="100" value="100"></label></div>
   <div class="grid" id="files"></div>
@@ -77,7 +78,9 @@
       <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
     <p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
   </section>
+  <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
 </main>
+<script src="./soundfont.js"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -111,6 +114,7 @@ function parseMidi(buffer) {
   pos = header + 8;
   const tempos = [{ tick: 0, value: 500000 }];
   const tracks = [];
+  const programs = Array.from({length: 16}, () => []);
   let fourFour = true;
   for (let tr = 0; tr < count; tr++) {
     if (number(4) !== 0x4d54726b) throw Error('MIDI 트랙을 읽을 수 없습니다.');
@@ -153,9 +157,10 @@ function parseMidi(buffer) {
       if (kind < 8 || kind > 14) throw Error('지원하지 않는 MIDI 이벤트입니다.');
       const key = number(1), velocity = kind === 12 || kind === 13 ? 0 : number(1);
       if (key > 127 || velocity > 127) throw Error('MIDI 음표 정보가 올바르지 않습니다.');
+      if (kind === 12) programs[channel].push({tick, order: pos, program: key});
       const id = channel * 128 + key;
       if (kind === 9 && velocity) {
-        const note = { tick, end: tick + 1, channel, key, velocity };
+        const note = { tick, order: pos, end: tick + 1, channel, key, velocity };
         notes.push(note);
         if (!active.has(id)) active.set(id, []);
         active.get(id).push(note);
@@ -196,9 +201,17 @@ function parseMidi(buffer) {
     const t = tempoAt('seconds', time);
     return (t.tick + (time - t.seconds) / t.rate) / ppqn;
   }
+  for (const events of programs) events.sort((a,b) => a.tick - b.tick || a.order - b.order);
   return tracks.map(track => {
+    const cursors = Array(16).fill(0);
     let endBeat = track.endTick / ppqn;
     for (const note of track.notes) {
+      const changes = programs[note.channel];
+      let i = cursors[note.channel];
+      while (i < changes.length && (changes[i].tick < note.tick ||
+        (changes[i].tick === note.tick && changes[i].order < note.order))) i++;
+      cursors[note.channel] = i;
+      note.program = changes[i - 1]?.program ?? 0;
       note.beat = note.tick / ppqn;
       note.beats = (note.end - note.tick) / ppqn;
       note.start = beatTime(note.beat);
@@ -210,51 +223,8 @@ function parseMidi(buffer) {
 }
 
 let audio;
-let drumNoise;
-const activePlayers = new Set();
 
-function voice(note, time, destination) {
-  const drum = note.channel === 9;
-  const length = Math.max(.006, drum ? Math.min(.2, note.duration) : note.duration);
-  const envelope = audio.createGain();
-  const peak = note.velocity / 127 * (drum ? .22 : .13);
-  envelope.gain.setValueAtTime(.00001, time);
-  envelope.gain.linearRampToValueAtTime(peak, time + Math.min(.006, length / 3));
-  envelope.gain.exponentialRampToValueAtTime(.00001, time + length);
-  envelope.connect(destination);
-  let source, filter;
-  if (drum && note.key !== 35 && note.key !== 36) {
-    if (!drumNoise) {
-      drumNoise = audio.createBuffer(1, Math.ceil(audio.sampleRate * .21), audio.sampleRate);
-      const data = drumNoise.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    }
-    source = audio.createBufferSource();
-    source.buffer = drumNoise;
-    filter = audio.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = note.key >= 42 ? 6500 : 850;
-    source.connect(filter).connect(envelope);
-  } else {
-    source = audio.createOscillator();
-    source.type = drum || note.role === 'bass' ? 'sine' : 'triangle';
-    if (drum) {
-      source.frequency.setValueAtTime(140, time);
-      source.frequency.exponentialRampToValueAtTime(42, time + length);
-    } else {
-      source.frequency.value = 440 * 2 ** ((note.key - 69) / 12);
-    }
-    source.connect(envelope);
-  }
-  source.onended = () => {
-    source.disconnect();
-    filter?.disconnect();
-    envelope.disconnect();
-  };
-  source.start(time);
-  source.stop(time + length);
-  return source;
-}
+const activePlayers = new Set();
 
 function makePlayer(volume, update, done) {
   let timer, output, gain, token = 0, running = false, position = 0;
@@ -283,7 +253,7 @@ function makePlayer(volume, update, done) {
       activePlayers.add(player);
       try {
         audio ||= new AudioContext();
-        await audio.resume();
+        const [, bank] = await Promise.all([audio.resume(), loadSoundFont(audio)]);
         if (run !== token) return;
         gain = audio.createGain();
         gain.gain.value = Number(volume.value) / 100 * .65;
@@ -319,10 +289,11 @@ function makePlayer(volume, update, done) {
               const at = Math.max(now, base + note.start);
               const remaining = base + note.start + note.duration - at;
               if (remaining <= 0) continue;
-              const source = voice({ ...note, duration: remaining }, at, output);
-              sources.add(source);
-              const cleanup = source.onended;
-              source.onended = () => { cleanup(); sources.delete(source); };
+              for (const source of bank.play({ ...note, duration: remaining }, at, output)) {
+                sources.add(source);
+                const cleanup = source.onended;
+                source.onended = () => { cleanup(); sources.delete(source); };
+              }
             }
             update(position);
           }
@@ -393,7 +364,7 @@ function addTrack(container, track, players) {
   const row = document.createElement('article');
   row.innerHTML = `
     <h3></h3>
-    <small>초록은 피아노, 주황은 드럼입니다.</small>
+    <small>초록은 선율 악기, 주황은 드럼입니다.</small>
     <canvas aria-hidden="true"></canvas>
     <small class="position"></small>
     <input class="seek" aria-label="재생 위치" type="range" min="0" step=".001" value="0">
@@ -888,7 +859,7 @@ function refreshFile(index) {
 for (let i = 0; i < 2; i++) {
   const panel = document.createElement('section');
   panel.innerHTML = `<h2>파일 ${i + 1}</h2><label>MIDI 파일 열기
-    <input type="file" accept=".mid,.midi,audio/midi"></label><p role="status"></p><div class="row"><button class="fullPlay" disabled>전체 트랙 재생</button><button class="fullStop" disabled>정지</button><small class="fullState" role="status"></small></div><div class="tracks"></div>`;
+    <input type="file" accept=".mid,.midi,audio/midi"></label><p role="status"></p><div class="row"><button class="fullPlay" disabled>원본 전체 듣기</button><button class="fullStop" disabled>정지</button><small class="fullState" role="status"></small></div><div class="tracks"></div>`;
   $('files').append(panel);
   const file = panel.querySelector('input'), info = panel.querySelector('p');
   const list = panel.querySelector('.tracks');
@@ -1079,7 +1050,7 @@ function recompose(bpm) {
       const limit = starts[index + 1] ?? endTick;
       if (start === limit) return [];
       const end = Math.min(limit, Math.max(start + 1, Math.round((note.beat + note.beats) * ppqn)));
-      return [{ ...note, channel: 0, beat: start / ppqn, beats: (end - start) / ppqn }];
+      return [{ ...note, program: note.role === 'bass' ? 33 : 0, channel: 0, beat: start / ppqn, beats: (end - start) / ppqn }];
     });
   });
   return { notes, bpm, ppqn, length };
