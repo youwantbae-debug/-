@@ -1,0 +1,614 @@
+'use strict';
+const arrange = (() => {
+  const pc = (k) => ((k % 12) + 12) % 12;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const sum = (items, f) => items.reduce((s, n, i) => s + f(n, i), 0);
+  const mean = (items, f) => sum(items, f) / Math.max(1, items.length);
+  const best = (items, f) => items.reduce((a, b) => (f(b) > f(a) ? b : a));
+  const pitches = Array.from({ length: 128 }, (_, i) => i);
+  const names = 'C C# D Eb E F F# G Ab A Bb B'.split(' ');
+  const strong = (n) => Math.abs(n.beat - 2 * Math.round(n.beat / 2)) < 0.09;
+  const accent = (n) => strong(n) || n.beats >= 0.95;
+  function nearest(target, tones, lo, hi) {
+    for (let d = 0; d <= hi - lo; d++) {
+      const center = clamp(Math.round(target), lo, hi);
+      for (const k of [center - d, center + d]) if (k >= lo && k <= hi && tones.includes(pc(k))) return k;
+    }
+  }
+  function classify(notes, name, bars) {
+    const program = notes[0].program;
+    const avg = mean(notes, (n) => n.key),
+      duration = mean(notes, (n) => n.beats);
+    const unique = new Set(notes.map((n) => n.key));
+    const range = Math.max(...unique) - Math.min(...unique);
+    const attacks = new Set(notes.map((n) => Math.round(n.beat * 12))).size;
+    const poly = 1 - attacks / notes.length;
+    const density = attacks / bars;
+    const repetition = 1 - new Set(notes.map((n) => Math.round((n.beat % 4) * 8))).size / attacks;
+    const down = mean(notes, (n) => +strong(n));
+    const sustained = duration > 1.3;
+    const scores = {
+      'Main Melody':
+        2 * (1 - poly) + Number(avg >= 58) + Number(range > 5) + Math.min(density / 5, 1) - repetition,
+      'Counter Melody': 2 * (1 - poly) + Number(avg >= 53) + Number(density < 3) + 0.4 * repetition,
+      Chord: 6 * poly + down + Number(sustained),
+      'Piano Accompaniment':
+        (program < 8 ? 2 : 0) + 4 * poly + repetition + Number(/piano/i.test(name)) * 0.4,
+      'Guitar Accompaniment':
+        (program >= 24 && program < 32 ? 2 : 0) +
+        3 * poly +
+        repetition +
+        Number(/gtr|guitar/i.test(name)) * 0.4,
+      Bass:
+        (program >= 32 && program < 40 ? 5 : 0) +
+        (avg < 49 ? 4 : 0) +
+        down +
+        repetition -
+        3 * poly +
+        Number(/bass/i.test(name)) * 0.5,
+      Strings: (program >= 40 && program <= 51 ? 3.6 : 0) + Number(sustained) + poly,
+      Pad: (program >= 88 && program < 104 ? 4 : 0) + 2 * Number(sustained) + poly,
+      Percussion: program >= 112 && program < 120 ? 6 : 0,
+    };
+    if (notes[0].channel === 9)
+      scores[notes.some((n) => [35, 36, 38, 40].includes(n.key)) ? 'Drums' : 'Percussion'] = 12;
+    const [[role, top], [, second]] = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    return {
+      role,
+      confidence: Math.round(50 + 48 * (1 - Math.exp(second - top))),
+      scores,
+      avg,
+      density,
+      program,
+    };
+  }
+  function analyze(choice, file, length) {
+    const start = choice.startBar();
+    crop(choice.track(), start, '', length);
+    const lanes = [],
+      report = [];
+    for (const track of parts[file].tracks) {
+      const groups = new Map();
+      for (const n of track.notes) {
+        const id = n.channel + '-' + n.program;
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(n);
+      }
+      for (const all of groups.values()) {
+        const info = classify(all, track.name, Math.max(1, track.endBeat / 4));
+        const label = '파일 ' + (file + 1) + ' · ' + track.name;
+        report.push(
+          label +
+            ' · Ch ' +
+            (all[0].channel + 1) +
+            ' / GM ' +
+            info.program +
+            ' · ' +
+            all.length +
+            '음 · ' +
+            info.role +
+            ' ' +
+            info.confidence +
+            '%',
+        );
+        const offset = (start - 1) * 4;
+        const notes = all
+          .filter((n) => n.beat < offset + 4 * length && n.beat + n.beats > offset)
+          .map((n) => ({
+            ...n,
+            beat: Math.max(0, n.beat - offset),
+            beats: n.beats + Math.min(0, n.beat - offset),
+          }));
+        if (notes.length)
+          lanes.push({
+            file,
+            label,
+            track,
+            notes,
+            drum: all[0].channel === 9,
+            preferred: track === choice.track(),
+          });
+      }
+    }
+    if (!lanes.length) throw Error('파일 ' + (file + 1) + '의 시작 마디를 확인하세요.');
+    const hist = Array.from({ length }, () => Array(12).fill(0));
+    for (const lane of lanes)
+      if (!lane.drum) {
+        const weight = 1 / Math.sqrt(lane.notes.length);
+        for (const n of lane.notes) {
+          for (let bar = Math.floor(n.beat / 4); bar < length && 4 * bar < n.beat + n.beats; bar++) {
+            const overlap = Math.min(4 * bar + 4, n.beat + n.beats) - Math.max(4 * bar, n.beat);
+            hist[bar][pc(n.key)] += weight * overlap * (strong(n) ? 1.5 : 1);
+          }
+        }
+      }
+    const key = best(scales, (s) =>
+      sum(hist, (h) => sum(s.scale, (k) => h[k] * (k === s.root ? 1.22 : k === s.scale[4] ? 1.09 : 1))),
+    );
+    const phrases = [];
+    for (let bar = 0; bar < length; bar += 2) {
+      phrases.push(
+        lanes.flatMap((l) => {
+          const notes = l.notes
+            .filter((n) => n.beat + n.beats > 4 * bar && n.beat < 4 * bar + 8)
+            .map((n) => (n.beat < 4 * bar ? { ...n, beat: 4 * bar, beats: n.beats + n.beat - 4 * bar } : n));
+          if (!notes.length) return [];
+          const info = classify(notes, l.track.name, Math.min(2, length - bar));
+          report.push(
+            bar +
+              1 +
+              '–' +
+              Math.min(length, bar + 2) +
+              '마디 · ' +
+              l.label +
+              ' · ' +
+              info.role +
+              ' ' +
+              info.confidence +
+              '%',
+          );
+          return [{ ...l, ...info, notes }];
+        }),
+      );
+    }
+    const progression = hist.map((h) => {
+      if (!h.some(Boolean)) return null;
+      return best(triadsFor(key), (t) => h[t[0]] * 1.12 + h[t[1]] + h[t[2]]);
+    });
+    return { key, hist, phrases, report, progression };
+  }
+  const scales = pitches.slice(0, 12).flatMap((root) =>
+    [
+      [0, 2, 4, 5, 7, 9, 11],
+      [0, 2, 3, 5, 7, 8, 10],
+    ].map((steps, i) => ({
+      root,
+      scale: steps.map((k) => pc(root + k)),
+      name: names[root] + (i ? '단조' : '장조'),
+    })),
+  );
+  function chordName(t) {
+    return t ? names[t[0]] + (pc(t[1] - t[0]) === 3 ? 'm' : '') : '–';
+  }
+  function triadsFor(key) {
+    return key.scale
+      .map((root, i) => [root, key.scale[(i + 2) % 7], key.scale[(i + 4) % 7]])
+      .filter((t) => pc(t[2] - t[0]) === 7);
+  }
+  function harmony(files, key, opt, variant) {
+    const manual = $('manualHarmony').checked
+      ? $('rewriteChords').value.trim().split(/\s+/).map(readChord)
+      : null;
+    const triads = triadsFor(key);
+    const chords = [];
+    for (let bar = 0; bar < opt.length; bar++) {
+      const prev = chords.at(-1);
+      const fit = (t) =>
+        sum(files, (f) => {
+          const h = f.hist[bar],
+            shift = key.root - f.key.root;
+          const degree = f.key.scale.indexOf(f.progression[bar]?.[0]);
+          const sameDegree = key.scale[degree] === t[0];
+          return (
+            f.weight * (sum(t, (k) => h[pc(k - shift)]) / (sum(h, (x) => x) || 1) + (sameDegree ? 0.12 : 0))
+          );
+        });
+      const score = (t) =>
+        fit(t) +
+        (t === prev ? -0.13 * opt.change : 0) +
+        (prev && pc(t[0] - prev[0]) === 5 ? 0.1 : 0) +
+        (bar === opt.length - 1 && t === triads[0] ? 0.35 : 0) +
+        (t === triads[(bar + variant) % triads.length] ? 0.18 * opt.change : 0);
+      chords.push(manual ? manual[bar % manual.length] : best(triads, score));
+    }
+    return chords;
+  }
+  function section(bar, length) {
+    if (length < 6) return bar < 2 ? ['Verse', 0.84] : ['Chorus', 1];
+    if (bar < 2) return ['Intro', 0.64];
+    if (bar >= length - 2) return ['Outro', 0.72];
+    if (bar >= length * 0.5) return ['Chorus', 1];
+    if (length >= 12 && bar >= length * 0.35) return ['Build-up', 0.92];
+    return ['Verse', 0.84];
+  }
+  const channels = { melody: 0, counter: 1, bass: 2, keys: 3, guitar: 4, pad: 5, drums: 9 };
+  const velocities = {
+    melody: 1.08,
+    counter: 0.76,
+    bass: 0.9,
+    keys: 0.78,
+    guitar: 0.78,
+    pad: 0.64,
+    drums: 0.85,
+  };
+  function compose(files, opt, v) {
+    const { length, style, change, bass, rich } = opt;
+    const key =
+      files[files[0].weight > files[1].weight ? 0 : files[1].weight > files[0].weight ? 1 : v % 2].key;
+    const chords = harmony(files, key, opt, v);
+    const programs = {
+      melody: [73, 65, 40, 11, 68, 56][v],
+      counter: 71,
+      bass: bass === 'soft' || (bass === 'auto' && style === '발라드') ? 32 : 33,
+      keys: style === '힙합' ? 4 : 0,
+      guitar: style === '록' ? 29 : 25,
+      pad: 48,
+      drums: 0,
+    };
+    const notes = [],
+      sections = [];
+    const enabled = (r) => !opt.manual || $('use-' + r).checked;
+    let lastBass = 38,
+      lastLead;
+    for (let bar = 0; bar < length; bar += 2) {
+      const [title, energy] = section(bar, length);
+      sections.push(bar + 1 + ' ' + title);
+      const lanes = files.flatMap((f) => f.phrases[bar / 2]);
+      const pick = (filter, score) =>
+        lanes.filter((l) => filter(l) && files[l.file].weight > 0).sort((a, b) => score(b) - score(a))[0];
+      const preferred = (v * 0.37) % 1; // phase offset for source rotation
+      const source = ((bar / 2) * files[0].weight + preferred) % 1 < files[0].weight ? 0 : 1;
+      const pitched = (l) => !l.drum && l.role !== 'Bass' && l.role !== 'Percussion' && l.program < 120;
+      const lead = pick(
+        pitched,
+        (l) =>
+          l.scores['Main Melody'] +
+          2 * (l.file === source) +
+          0.7 * l.preferred -
+          Number(l.role.includes('Accompaniment')),
+      );
+      const other = lead ? 1 - lead.file : 1 - source;
+      const bias = (l) => 5 * (files[l.file].weight - 0.5);
+      const counter = pick(
+        (l) => pitched(l) && l !== lead,
+        (l) => bias(l) + l.scores['Counter Melody'] + 2 * (l.file === other),
+      );
+      const backing = pick(
+        (l) => pitched(l) && l !== lead && l !== counter,
+        (l) =>
+          Math.max(l.scores.Chord, l.scores['Piano Accompaniment'], l.scores['Guitar Accompaniment']) +
+          (l.file === other),
+      );
+      const strings = pick(
+        (l) => pitched(l) && ['Strings', 'Pad'].includes(l.role) && ![lead, counter, backing].includes(l),
+        (l) => l.confidence,
+      );
+      const drum = pick(
+        (l) => l.drum,
+        (l) => bias(l) + Math.min(l.density, 8) + 3 * (l.file === other),
+      );
+      const policy = sectionPolicies.get(bar) || 'auto';
+      const low = pick(
+        (l) =>
+          !l.drum &&
+          trackPolicies.get(l.track) !== 'exclude' &&
+          (trackPolicies.get(l.track) === 'include' || l.role === 'Bass') &&
+          (policy === 'auto' || +policy === l.file + 1),
+        (l) =>
+          bias(l) + l.scores.Bass + 4 * (l.file === other) + 10 * (trackPolicies.get(l.track) === 'include'),
+      );
+      if (
+        !notes.some((n) => n.role === 'melody') &&
+        lead &&
+        lead.program < 80 &&
+        ![0, 4, 25, 29, 32, 33, 48, 71].includes(lead.program)
+      )
+        programs.melody = lead.program;
+      for (let b = bar; b < Math.min(length, bar + 2); b++) {
+        const chord = chords[b],
+          base = b * 4;
+        const here = (l) =>
+          l?.notes
+            .filter(
+              (n) =>
+                (n.beat >= base && n.beat < base + 4) ||
+                (!l.drum && n.beat < base && n.beat + n.beats > base + 0.05),
+            )
+            .map((n) => (n.beat < base ? { ...n, beat: base, beats: n.beat + n.beats - base } : n)) || [];
+        const add = (role, time, duration, key, velocity, lane, original) => {
+          if (!enabled(role)) return;
+          // Retain microtiming while bringing both performances toward the same subdivision.
+          const grid = Math.round(time * 4) / 4;
+          const aligned = time + (grid - time) * change * (style === '발라드' ? 0.35 : 0.75);
+          const beat = Math.round(aligned * 960) / 960;
+          if (beat >= base + 4) return;
+          notes.push({
+            role,
+            channel: channels[role],
+            program: programs[role],
+            beat,
+            beats: Math.max(1, Math.round(Math.min(base + 4 - beat, duration) * 960)) / 960,
+            key,
+            velocity: clamp(Math.round(velocity * energy * velocities[role]), 1, 127),
+            source: lane?.label,
+            file: lane?.file,
+            original: original?.key,
+            arranged: true,
+          });
+        };
+        const firstIndex = notes.length;
+        const leadNotes = pitchedOnsets(here(lead), -1);
+        for (const [i, n] of leadNotes.entries()) {
+          let target = n.key + key.root - files[lead.file].key.root;
+          while (target < 61) target += 12;
+          while (target > 83) target -= 12;
+          if (!i && lastLead)
+            target = best(
+              [target, target - 12, target + 12].filter((k) => k >= 60 && k <= 84),
+              (k) => -Math.abs(k - lastLead),
+            );
+          const transform = (i + b + v) % 5 < change * 4;
+          if (transform && !accent(n)) target += v % 2 ? 2 : -2;
+          const clash = chord.some((t) => [1, 11].includes(pc(target - t)));
+          const tones =
+            accent(n) && (clash || !key.scale.includes(pc(target)) || strong(n) || transform)
+              ? chord
+              : transform
+                ? key.scale
+                : null;
+          lastLead = tones ? nearest(target, tones, 60, 84) : target;
+          add('melody', n.beat, n.beats, lastLead, n.velocity, lead, n);
+        }
+        if ((rich > 0 || opt.manual) && energy >= 0.8)
+          for (const n of pitchedOnsets(here(counter), -1)) {
+            if (leadNotes.some((m) => Math.abs(m.beat - n.beat) < 0.19) && n.beat - base < 3) continue;
+            const tone = nearest(
+              n.key + key.root - files[counter.file].key.root,
+              accent(n) ? chord : key.scale,
+              55,
+              73,
+            );
+            if (
+              notes
+                .slice(firstIndex)
+                .some(
+                  (m) =>
+                    m.role === 'melody' &&
+                    m.beat < n.beat + 0.85 &&
+                    m.beat + m.beats > n.beat &&
+                    [0, 1, 11].includes(pc(tone - m.key)),
+                )
+            )
+              continue;
+            add('counter', n.beat, Math.min(0.85, n.beats), tone, n.velocity, counter, n);
+          }
+        const hits = here(drum);
+        const kickPattern = hits.filter((n) => [35, 36].includes(n.key));
+        if (
+          energy > 0.65 &&
+          style === '힙합' &&
+          !kickPattern.some((n) => Math.abs(n.beat - base - 2.75) < 0.2)
+        )
+          add('drums', base + 2.75, 0.22, 36, 88);
+        const kicks = kickPattern;
+        const pulse =
+          style === '발라드'
+            ? [0, 2]
+            : style === '힙합'
+              ? [0, 1.5, 3]
+              : style === '록'
+                ? [0, 1, 2, 3]
+                : [0, 1.5, 2.5];
+        const pattern = pitchedOnsets(here(backing), 1)
+          .filter((n, i) => i % (energy < 0.8 ? 3 : 2) === 0)
+          .slice(0, rich + 2);
+        const rhythm = pattern.length
+          ? pattern
+          : pulse.map((t) => ({ beat: base + t, velocity: 82, beats: 0.8 }));
+        const guitar = opt.manual
+          ? enabled('guitar') && (!enabled('keys') || style === '록')
+          : style === '록' || (style === '팝' && (v % 3 === 0 || !opt.keys));
+        const part = guitar ? 'guitar' : 'keys';
+        if (opt.manual || opt.keys || guitar)
+          for (const [i, n] of rhythm.entries()) {
+            const tones = chord.map((k) => nearest(57, [k], 50, 66)).sort((a, b) => a - b);
+            for (const [j, k] of tones.entries()) {
+              if ((v + b) % 3 === 0 && i && j !== i % 3) continue;
+              add(
+                part,
+                n.beat + (guitar ? j * 0.017 : 0),
+                Math.min(style === '발라드' ? 1.8 : 0.85, Math.max(0.36, n.beats)),
+                k,
+                n.velocity,
+                pattern.length ? backing : null,
+                n,
+              );
+            }
+          }
+        // A second accompaniment answers the chord attacks on offbeats.
+        if (
+          (opt.manual && enabled('keys') && enabled('guitar')) ||
+          (!opt.manual && rich === 2 && opt.keys && energy >= 0.84)
+        ) {
+          for (const [i, t] of [0.5, 1.5, 3.5].entries()) {
+            if (rhythm.some((n) => Math.abs(n.beat - base - t) < 0.2)) continue;
+            add(guitar ? 'keys' : 'guitar', base + t, 0.32, nearest(65, [chord[(i + b) % 3]], 56, 72), 68);
+          }
+        }
+        if (
+          (opt.manual && enabled('pad')) ||
+          (!opt.manual && (rich === 2 || (rich === 1 && (strings || energy >= 0.95 || !counter))))
+        )
+          for (const k of chord.slice(0, 2)) {
+            add(
+              'pad',
+              base,
+              3.75,
+              nearest(65, [k], 55, 76),
+              here(strings)[0]?.velocity || 76,
+              here(strings).length ? strings : null,
+            );
+          }
+        if (energy > 0.65) {
+          if (hits.length)
+            for (const n of hits) {
+              if ((energy < 0.9 || style === '발라드') && n.key > 40 && !strong(n) && n.beat % 1 > 0.1)
+                continue;
+              add('drums', n.beat, n.beats, n.key, n.velocity, drum, n);
+            }
+          else for (const t of [0, 1, 2, 3]) add('drums', base + t, 0.2, t % 2 ? 38 : 36, 80);
+          if (energy === 1 && rich > 0)
+            for (const t of [0.5, 1.5, 2.5, 3.5]) add('drums', base + t, 0.12, 42, 52);
+        }
+        if (bass === 'off' || policy === 'none' || energy < 0.65) continue;
+        const riff = pitchedOnsets(here(low), 1);
+        const attacks =
+          riff.length || (kicks.length && policy === 'auto')
+            ? [...riff, ...kicks]
+            : pulse.slice(0, 2).map((t) => ({ beat: base + t }));
+        let previous = -1,
+          priorPitch;
+        if (!attacks.some((n) => n.beat - base < 0.09)) attacks.push({ beat: base });
+        for (const n of attacks.sort((a, b) => a.beat - b.beat)) {
+          if (n.beat - previous < (bass === 'soft' ? 0.85 : 0.36) || n.beat - base > 3.8) continue;
+          const fromBass = riff.includes(n);
+          const motion = fromBass && priorPitch ? clamp(n.key - priorPitch, -4, 4) : 0;
+          if (fromBass) priorPitch = n.key;
+          const next = chords[b + 1]?.[0];
+          const passing = n.beat - base >= 3.4 && next !== undefined && change > 0.35;
+          const tones = strong(n) ? [chord[0]] : passing ? [pc(next - 1)] : [chord[0], chord[2]];
+          const pitch = best(
+            pitches.filter((k) => k >= 28 && k <= 46 && tones.includes(pc(k))),
+            (k) =>
+              -Math.abs(k - lastBass) -
+              0.6 * Math.abs(k - lastBass - motion) -
+              0.18 * Math.abs(k - 37) +
+              (motion && Math.sign(k - lastBass) === Math.sign(motion) ? 3 : 0),
+          );
+          if (!strong(n) && pitch === lastBass && n.beat - previous < 0.72) continue;
+          add(
+            'bass',
+            n.beat,
+            Math.min(1.45, n.beats || 1.15),
+            pitch,
+            (n.velocity || 90) * (bass === 'strong' ? 1.22 : bass === 'soft' ? 0.8 : 1),
+            fromBass ? low : kicks.includes(n) ? drum : null,
+            n,
+          );
+          previous = n.beat;
+          lastBass = pitch;
+        }
+      }
+    }
+    // Resolve same-key retriggers and monophonic voices on the export tick grid.
+    const voices = new Map(),
+      clean = [];
+    for (const n of notes.sort((a, b) => a.beat - b.beat)) {
+      const id = ['melody', 'counter', 'bass'].includes(n.role) ? n.role : n.role + n.key;
+      const prev = voices.get(id);
+      if (prev?.beat === n.beat) continue;
+      if (prev) prev.beats = Math.min(prev.beats, Math.round((n.beat - prev.beat) * 960) / 960);
+      voices.set(id, n);
+      clean.push(n);
+    }
+    const symbols = chords.map(chordName);
+    const summary = [
+      style,
+      opt.bpm + ' BPM',
+      $('manualHarmony').checked ? '직접 지정' : key.name,
+      symbols.join(' – '),
+      sections.join(' / '),
+    ].join(' · ');
+    return {
+      notes: clean,
+      symbols,
+      summary,
+      length,
+      bpm: opt.bpm,
+      ppqn: 960,
+      score: evaluate(clean, chords, files, opt),
+    };
+  }
+  function evaluate(notes, chords, files, opt) {
+    const pitched = notes.filter((n) => n.channel !== 9);
+    const melody = notes.filter((n) => n.role === 'melody');
+    const bass = notes.filter((n) => n.role === 'bass');
+    const fits = (n) => chords[Math.floor(n.beat / 4)].includes(pc(n.key));
+    let clashes = 0,
+      crowded = 0;
+    let active = [];
+    for (const n of pitched) {
+      active = active.filter((m) => m.beat + m.beats > n.beat);
+      if (active.some((m) => m.role !== n.role && Math.abs(n.key - m.key) < 3)) crowded++;
+      if (active.some((m) => [1, 11].includes(pc(n.key - m.key)) && accent(n))) clashes++;
+      active.push(n);
+    }
+    const sourced = notes.filter((n) => n.file !== undefined);
+    const ratio = mean(sourced, (n) => Number(n.file === 0));
+    const patterns = Array.from({ length: opt.length }, () => []);
+    for (const n of melody) patterns[Math.floor(n.beat / 4)].push(Math.round((n.beat % 4) * 4));
+    const variety = new Set(patterns.map((p) => p.join(','))).size / opt.length;
+    const metrics = {
+      harmony: mean(melody, (n) => (fits(n) ? 1 : accent(n) ? 0 : 0.75)),
+      bassFit: bass.length ? mean(bass, (n) => Number(fits(n))) : 1,
+      pulse: mean(notes, (n) => 1 - Math.abs(n.beat * 4 - Math.round(n.beat * 4))),
+      separation: 1 - crowded / (pitched.length || 1),
+      continuity: mean(melody, (n, i) => (i ? 1 - Math.min(1, Math.abs(n.key - melody[i - 1].key) / 12) : 1)),
+      balance: 1 - Math.abs(ratio - files[0].weight),
+      variety: 1 - Math.abs(variety - 0.6),
+      instrumentation: Math.min(1, new Set(notes.map((n) => n.role)).size / (3 + opt.rich * 2)),
+      consonance: 1 - clashes / (pitched.length || 1),
+      transformation: 1 - Math.abs(mean(melody, (n) => Number(n.original !== n.key)) - opt.change),
+    };
+    return sum(Object.values(metrics), (x) => x);
+  }
+  return function () {
+    const length = lengthOf('rewrite');
+    const files = modes.rewrite.map((c, i) => analyze(c, i, length));
+    const weight = $('balance').valueAsNumber / 100;
+    files[0].weight = weight;
+    files[1].weight = 1 - weight;
+    if ($('autoTempo').checked) {
+      $('rewriteBpm').value = suggestedBpm(
+        modes.rewrite.map((c) => ({ track: c.track(), bar: c.startBar() })),
+        length,
+      );
+    }
+    const bpm = selectedBpm('rewrite');
+    const style =
+      $('styleChoice').value === '자동'
+        ? bpm < 90
+          ? '발라드'
+          : bpm > 135
+            ? '록'
+            : '팝'
+        : $('styleChoice').value;
+    const opt = {
+      length,
+      bpm,
+      style,
+      bass: $('rewriteBass').value,
+      change: $('changeAmount').valueAsNumber / 100,
+      rich: $('rich').selectedIndex,
+      manual: $('manualParts').checked,
+      keys: $('keyboard').checked,
+    };
+    const candidates = Array.from({ length: 6 }, (_, v) => compose(files, opt, v))
+      .filter((c) => c.notes.length)
+      .sort((a, b) => b.score - a.score);
+    if (!candidates.length) throw Error('연주할 파트가 없습니다. 구성이나 구간을 바꿔 주세요.');
+    $('analysis').textContent = files
+      .map(
+        (f, i) =>
+          '파일 ' +
+          (i + 1) +
+          ' · ' +
+          f.key.name +
+          ' · ' +
+          f.progression.map(chordName).join(' ') +
+          '\n' +
+          f.report.join('\n'),
+      )
+      .join('\n');
+    const versions = [],
+      seen = new Set();
+    for (const c of candidates) {
+      const id = JSON.stringify(c.notes.map((n) => [n.role, n.beat, n.key, n.beats]));
+      if (seen.has(id)) continue;
+      seen.add(id);
+      versions.push(c);
+      if (versions.length === 3) break;
+    }
+    return versions;
+  };
+})();

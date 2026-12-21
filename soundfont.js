@@ -51,7 +51,8 @@ function readSoundFont(bytes, context) {
     const buffer = context.createBuffer(1, pcm.length, rate);
     const channel = buffer.getChannelData(0);
     for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768;
-    const result = {buffer, rate, loopStart: long(h + 28) - start, loopEnd: long(h + 32) - start,
+    const rms = Math.sqrt(channel.reduce((total,x) => total+x*x,0) / channel.length);
+    const result = {buffer, rms, rate, loopStart: long(h + 28) - start, loopEnd: long(h + 32) - start,
       pitch: view.getUint8(h + 40), correction: view.getInt8(h + 41)};
     buffers.set(id, result);
     return result;
@@ -61,6 +62,8 @@ function readSoundFont(bytes, context) {
     const sources = [];
     for (const z of regions) {
       const range = z[43] ?? 0x7f00;
+      const velocityRange = z[44] ?? 0x7f00;
+      if (note.velocity < (velocityRange & 255) || note.velocity > (velocityRange >>> 8)) continue;
       if (note.key < (range & 255) || note.key > (range >>> 8)) continue;
       const s = sample(z[53]), src = context.createBufferSource();
       src.buffer = s.buffer;
@@ -75,8 +78,9 @@ function readSoundFont(bytes, context) {
       const gain = context.createGain(), pan = context.createStereoPanner();
       pan.pan.value = Math.max(-1, Math.min(1, (z[17] || 0) / 500));
       src.connect(gain).connect(pan).connect(destination);
-      const peak = Math.max(.00001, .65 * (note.velocity / 127) ** 1.6 * 10 ** (-(z[48] || 0) / 200));
-      const attack = 2 ** ((z[34] ?? -12000) / 1200);
+      const trim = note.arranged ? Math.max(.55, Math.min(2, .13 / (s.rms || .13))) : 1;
+      const peak = trim * Math.max(.00001, .65 * (note.velocity / 127) ** 1.6 * 10 ** (-(z[48] || 0) / 200));
+      const attack = Math.max(note.arranged ? .004 : 0, 2 ** ((z[34] ?? -12000) / 1200));
       const hold = 2 ** ((z[35] ?? -12000) / 1200);
       const decay = 2 ** ((z[36] ?? -12000) / 1200);
       const sustain = peak * 10 ** (-(z[37] || 0) / 200);

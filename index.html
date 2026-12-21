@@ -37,7 +37,7 @@
   .choice p { margin: 6px 0 }
   #rewritePairs { margin-bottom: 18px }
   .pair { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid #42523d; overflow-wrap: anywhere }
-  #partMixer button[aria-pressed=true] { background: #c6e69c; color: #152013 }
+  #versions button[aria-pressed=true], #partMixer button[aria-pressed=true] { background: #c6e69c; color: #152013 }
   #partMixer output { min-width: 4ch }
   @media (max-width: 690px) { .grid { grid-template-columns: 1fr } }
 </style>
@@ -68,29 +68,42 @@
     <div class="row"><label>길이 <input id="rewriteLength" type="number" min="1" value="4"> 마디</label>
       <span class="presets"><button data-bars="4">4마디</button> <button data-bars="8">8마디</button> <button data-bars="16">16마디</button></span>
       <button id="rewriteRecommend">추천 구간 적용</button></div>
-    <h3>추천 트랙 조합</h3>
+    <div class="row" id="options">
+      <label>스타일 <select id="styleChoice"><option>자동</option><option>발라드</option><option>팝</option><option>록</option><option>힙합</option></select></label>
+      <label>풍성함 <select id="rich"><option>심플</option><option selected>균형</option><option>풍부</option></select></label>
+      <label>베이스 <select id="rewriteBass"><option value="auto">자동</option><option value="soft">부드럽게</option><option value="strong">강하게</option><option value="off">제외</option></select></label>
+    </div>
+    <details><summary>원곡 반영과 악기 구성</summary>
+      <div class="row" id="weights">
+        <label>파일 2 <input id="balance" type="range" min="0" max="100" value="50"> 파일 1 <output>50%</output></label>
+        <label>원곡 유지 <input id="changeAmount" type="range" value="50"> 변형 <output>50%</output></label>
+        <label><input type="checkbox" id="manualParts"> 악기 구성 직접 설정</label>
+      </div><div id="instruments" hidden></div>
+    </details>
+    <details><summary>두 파일의 시작 마디와 우선 참고할 트랙</summary>
     <div id="rewritePairs">두 MIDI 파일을 열면 추천 조합을 볼 수 있어요.</div>
-    <div class="grid" id="rewriteChoices"></div>
+    <div class="grid" id="rewriteChoices"></div></details>
 
-    <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
+    <details><summary>상세 설정</summary><div class="row"><label><input id="autoTempo" type="checkbox" checked> 자동 BPM</label><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
       <label><input type="checkbox" id="manualHarmony"> 코드 직접 지정</label><label><input type="checkbox" id="keyboard" checked> 건반 반주</label><label>마디별 코드 <input id="rewriteChords" value="C G Am F"></label><small>한 마디에 코드 하나씩 공백으로 구분하세요. 진행이 끝나면 처음부터 반복합니다.</small></div><h3>자동 베이스 후보</h3><p>각 파일의 시작 마디부터 2마디씩 비교합니다. 지정한 파일에 쓸 음이 없으면 낮은 근음이나 쉼을 사용합니다.</p>
       <fieldset><legend>파일 1</legend><div class="row" id="bassCandidates0"></div></fieldset>
       <fieldset><legend>파일 2</legend><div class="row" id="bassCandidates1"></div></fieldset>
       <div class="row"><label>구간 번호 <input id="bassSection" type="number" min="1" value="1"></label>
       <span id="sectionRange"></span><label>베이스 출처 <select id="sectionSource"><option value="auto">자동</option><option value="1">파일 1</option><option value="2">파일 2</option><option value="simple">간단한 저음</option><option value="none">베이스 없음</option></select></label></div></details>
     <button id="rewriteMusic">현재 구간에 추천 BPM·코드 적용</button>
-    <label>재작곡 베이스 <select id="rewriteBass"><option value="auto">자동 베이스 편곡</option><option value="simple" selected>단순 베이스</option><option value="rhythm">원곡 리듬 살리기</option></select></label>
+    <div id="versions" class="row"></div>
     <p id="rewriteSummary"></p>
     <div class="row"><button class="primary" id="rewritePlay" disabled>추천 재작곡</button><button id="autoArrange" disabled>자동 베이스로 재작곡</button><button id="compare" disabled>같은 구간 합쳐 듣기</button>
       <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
     <p id="arrangement"></p>
     <fieldset id="partMixer" hidden><legend>미리듣기 음량</legend>
       <div class="row" id="partPresets"></div><div id="partRows"></div>
-      <small>MIDI 저장은 원래 편곡의 음량을 사용합니다.</small>
-    </fieldset><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
+      <small>음량과 음소거, 혼자 듣기는 미리듣기에 적용됩니다. 악기 변경은 저장에도 반영됩니다.</small>
+    </fieldset><details><summary>트랙별 분석과 역할 추정 신뢰도</summary><div id="analysis" style="white-space:pre-wrap"></div></details><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
 </main>
+<script src="./arrange.js"></script>
 <script src="./auto-bass.js"></script>
 <script src="./soundfont.js"></script>
 <script>
@@ -277,7 +290,17 @@ function makePlayer(volume, update, done, levelForRole) {
         if (run !== token) return;
         gain = audio.createGain();
         gain.gain.value = Number(volume.value) / 100 * .65;
-        gain.connect(audio.destination);
+        if (notes[0]?.arranged) {
+          const limiter = audio.createDynamicsCompressor();
+          limiter.threshold.value = -6;
+          limiter.knee.value = 3;
+          limiter.ratio.value = 20;
+          limiter.attack.value = .002;
+          limiter.release.value = .14;
+          const ceiling = audio.createWaveShaper();
+          ceiling.curve = Float32Array.from({length:2049}, (_,i) => .98*Math.tanh(i/1024-1));
+          gain.connect(limiter).connect(ceiling).connect(audio.destination);
+        } else gain.connect(audio.destination);
         const cycle = (start) => {
           output?.disconnect();
           output = audio.createGain();
@@ -286,7 +309,9 @@ function makePlayer(volume, update, done, levelForRole) {
             for (const role of new Set(notes.map(n => n.role).filter(Boolean))) {
               const node = audio.createGain();
               node.gain.value = levelForRole(role);
-              node.connect(output);
+              const pan = audio.createStereoPanner();
+              pan.pan.value = ({counter:.26,keys:-.32,guitar:-.24,pad:.38})[role] || 0;
+              node.connect(pan).connect(output);
               partOutputs.set(role, node);
             }
           }
@@ -350,18 +375,36 @@ const mix = makePlayer($('mixVolume'), time => {
   $('mixStop').disabled = true;
   $('mixStatus').textContent = error ? error.message : '합쳐 듣기 완료';
 });
-const partNames = {melody: '멜로디', bass: '베이스', keys: '자동 반주'};
+const partNames = {melody:'메인 멜로디', counter:'보조 멜로디', keys:'건반', guitar:'기타', pad:'배경 화음', bass:'베이스', drums:'드럼'};
+const instruments = {0:'피아노',4:'전자 피아노',11:'비브라폰',16:'오르간',24:'클래식 기타',25:'통기타',29:'일렉 기타',32:'어쿠스틱 베이스',33:'핑거 베이스',40:'바이올린',48:'스트링',56:'트럼펫',62:'신스 브라스',64:'소프라노 색소폰',65:'알토 색소폰',68:'오보에',71:'클라리넷',73:'플루트',89:'웜 패드'};
+for (const [role, name] of Object.entries(partNames)) {
+  const label = document.createElement('label');
+  label.innerHTML = '<input type="checkbox" checked id="use-' + role + '"> ' + name;
+  $('instruments').append(label);
+}
+for (const id of ['options','weights','instruments','autoTempo']) {
+  $(id).oninput = event => {
+    $('instruments').hidden = !$('manualParts').checked;
+    $('keyboard').disabled = $('manualParts').checked;
+    if (event.target.type === 'range') event.target.nextElementSibling.textContent = event.target.value+'%';
+    if (event.target.id !== 'rewriteBass') settingsChanged('rewrite');
+  };
+}
 const presets = {
   '균형': {melody:100, bass:100, keys:100},
   '멜로디 강조': {melody:100, bass:75, keys:65},
   '베이스 강조': {melody:75, bass:100, keys:65},
   '반주 작게': {melody:100, bass:100, keys:40}
 };
+for (const values of Object.values(presets)) Object.assign(values, {
+  counter:values.keys*.9, pad:values.keys*.75, guitar:values.keys, drums:85
+});
 const levels = {...presets['균형']};
+const roleTrim = {melody:1.15, counter:.78, bass:.68, drums:.86, keys:1, guitar:.95, pad:.9};
 const muted = new Set();
 let solo = null;
 function previewLevel(role) {
-  return (solo ? solo === role : !muted.has(role)) ? levels[role] / 100 : 0;
+  return (solo ? solo === role : !muted.has(role)) ? levels[role] / 100 * roleTrim[role] : 0;
 }
 
 function showPartControls(notes) {
@@ -404,6 +447,25 @@ function showPartControls(notes) {
     mute.onclick = () => { if (muted.has(role)) muted.delete(role); else muted.add(role); sync(); };
     soloButton.onclick = () => { solo = solo === role ? null : role; sync(); };
     controls.set(role, {slider, percent, mute, soloButton});
+    const part = notes.filter(n => n.role === role);
+    const source = document.createElement('small');
+    source.textContent = [...new Set(part.map(n => n.source || '자동 생성'))].join(' / ') + ' · ' + part.length + '음';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label',partNames[role]+' 음색');
+    if (role === 'drums') {
+      select.add(new Option('GM 드럼',0));
+      select.disabled = true;
+    } else {
+      for (const [number,name] of Object.entries({...instruments, [part[0].program]:instruments[part[0].program] || 'GM '+part[0].program})) {
+        if ((role === 'bass') === [32,33].includes(+number)) select.add(new Option(name,number));
+      }
+      select.value = part[0].program;
+      select.onchange = () => {
+        for (const n of part) n.program = +select.value;
+        if (rewrite.running && playbackLabel === '재작곡') $('rewritePlay').click();
+      };
+    }
+    row.append(select,source);
     rows.append(row);
   }
   sync();
@@ -427,7 +489,10 @@ function stopRewrite() {
 
 function invalidateRewrite() {
   if (rewrite.running) stopRewrite();
+  $('analysis').textContent = '';
   if (!rewriteResult) return;
+  versions = [];
+  $('versions').replaceChildren();
   $('arrangement').textContent = '';
   $('partMixer').hidden = true;
   rewriteResult = null;
@@ -606,7 +671,7 @@ function profile(track, pitched) {
   return result;
 }
 
-function recommend(data, length, needsOnset) {
+function recommend(data, length) {
   const last = data.total - length + 1;
   if (!Number.isSafeInteger(length) || length < 1 || last < 1) return null;
   // Window coverage changes slope only at the edges of occupied runs.
@@ -615,15 +680,10 @@ function recommend(data, length, needsOnset) {
     candidates.add(run.start);
     candidates.add(run.end - length + 1);
   }
-  if (needsOnset) for (const bar of data.onsets) {
-    candidates.add(bar);
-    candidates.add(bar - length + 1);
-  }
   let best = null;
   for (const bar of candidates) {
     if (bar < 1 || bar > last) continue;
     const end = bar + length - 1;
-    if (needsOnset && upperBound(data.onsets, end) === upperBound(data.onsets, bar - 1)) continue;
     const count = data.countThrough(end) - data.countThrough(bar - 1);
     if (count && (!best || count > best.count || (count === best.count && bar < best.bar))) best = {bar, count};
   }
@@ -640,7 +700,7 @@ function settingsChanged(mode) {
   if (mode === 'rewrite') { invalidateRewrite(); showSectionPolicy(); }
   if (mode === 'mix' && mix.running) stopMix();
   for (const choice of modes[mode]) if (choice.player.running) choice.player.reset();
-  const bpm = $(mode === 'mix' ? 'bpm' : 'rewriteBpm').value;
+  const bpm = mode === 'rewrite' && $('autoTempo').checked ? '자동' : $(mode === 'mix' ? 'bpm' : 'rewriteBpm').value;
   $(mode + 'Summary').textContent = (bpm || '—') + ' BPM · 4/4' +
     (mode === 'rewrite' && !$('manualHarmony').checked ? ' · 화음 자동 추천' : mode === 'rewrite' ? ' · 코드 진행 ' + $('rewriteChords').value.trim().split(/\s+/).join(' – ') + ' (반복)' : '');
   for (const choice of modes[mode]) choice.render();
@@ -658,8 +718,7 @@ function createChoice(mode, fileIndex, role, optional = false) {
   q('span').textContent = '파일 ' + (fileIndex + 1) + ' · ' + role;
   $(optional ? 'extraBass' : mode + 'Choices').append(box);
   const select = q('select'), bar = q('input');
-  const pitched = mode === 'rewrite' || optional;
-  const needsOnset = mode === 'rewrite' && fileIndex === 1;
+  const pitched = optional;
   let page = 0, reason = '', suggestion, data;
   const player = makePlayer($('mixVolume'), () => {}, error => {
     q('.soloStatus').textContent = error ? error.message : '구간 재생 완료';
@@ -674,7 +733,7 @@ function createChoice(mode, fileIndex, role, optional = false) {
   }
   function readNotes() {
     const length = lengthOf(mode);
-    const notes = crop(track(), bar.valueAsNumber, optional || needsOnset ? 'bass' : ['first', 'second'][fileIndex], length, needsOnset)
+    const notes = crop(track(), bar.valueAsNumber, optional ? 'bass' : ['first', 'second'][fileIndex], length)
       .filter(n => !pitched || n.channel !== 9);
     if (!notes.length) throw Error(q('.issue').textContent || '음표가 있는 구간을 선택하세요.');
     return notes;
@@ -682,7 +741,7 @@ function createChoice(mode, fileIndex, role, optional = false) {
   function apply() {
     if (!track()) return;
     const length = $(mode + 'Length').valueAsNumber;
-    suggestion = recommend(data, length, needsOnset);
+    suggestion = recommend(data, length);
     if (suggestion) {
       bar.value = suggestion.bar;
       page = Math.floor((suggestion.bar - 1) / 16);
@@ -710,7 +769,7 @@ function createChoice(mode, fileIndex, role, optional = false) {
       opt.disabled = !t.fourFour || !candidate.first;
       select.append(opt);
       if (opt.disabled || optional) return;
-      const rank = recommend(candidate, $(mode + 'Length').valueAsNumber, needsOnset)?.count || 0;
+      const rank = recommend(candidate, $(mode + 'Length').valueAsNumber)?.count || 0;
       if (rank > score) { best = i; score = rank; }
     });
     select.selectedIndex = optional ? 0 : best;
@@ -753,9 +812,8 @@ function createChoice(mode, fileIndex, role, optional = false) {
         : (data.total - length + 1) + '마디 이전 또는 해당 마디에서 시작하세요.');
       if (length > data.total) shorter = data.total;
       target = length <= data.total ? (suggestion?.bar ?? data.total - length + 1) : null;
-    } else if (needsOnset ? upperBound(data.onsets, end) === upperBound(data.onsets, start - 1)
-                          : data.countThrough(end) === data.countThrough(start - 1)) {
-      issue.textContent = start + '~' + end + (needsOnset ? '마디에 시작하는 베이스 음이 없어요.' : '마디에 음표가 없어요.');
+    } else if (data.countThrough(end) === data.countThrough(start - 1)) {
+      issue.textContent = start + '~' + end + '마디에 음표가 없어요.';
       const next = data.onsets[upperBound(data.onsets, end)];
       target = next ? Math.min(next, data.total - length + 1) : suggestion?.bar;
     }
@@ -790,11 +848,11 @@ function createChoice(mode, fileIndex, role, optional = false) {
     } catch (error) { q('.soloStatus').textContent = error.message; }
   };
   return {fileIndex, track, startBar: () => bar.valueAsNumber, readNotes, select, player, render, load, apply,
-    resize() { reason = ''; suggestion = data && recommend(data, $(mode + 'Length').valueAsNumber, needsOnset); }};
+    resize() { reason = ''; suggestion = data && recommend(data, $(mode + 'Length').valueAsNumber); }};
 }
 
 for (const mode of ['mix', 'rewrite']) {
-  modes[mode] = [0, 1].map(i => createChoice(mode, i, mode === 'mix' ? '함께 들을 트랙' : ['멜로디 재료', '베이스 리듬 재료'][i]));
+  modes[mode] = [0, 1].map(i => createChoice(mode, i, mode === 'mix' ? '함께 들을 트랙' : '우선 참고할 트랙'));
   if (mode === 'mix') modes.mix.push(createChoice(mode, 1, '추가 베이스', true));
   $(mode + 'Music').onclick = () => {
     try {
@@ -803,8 +861,8 @@ for (const mode of ['mix', 'rewrite']) {
         choice.readNotes();
         return {track: choice.track(), bar: choice.startBar()};
       });
-      const chords = mode === 'rewrite' && suggestedChords(selections[0].track, selections[0].bar, length);
-      applyMusicSuggestion(mode, suggestedBpm(selections, length), chords);
+      applyMusicSuggestion(mode, suggestedBpm(selections, length));
+      if (mode === 'rewrite') $('rewriteChords').value = arrange()[0].symbols.join(' ');
       $(mode + 'Status').textContent = '현재 선택 구간의 추천 설정을 적용했어요.';
     } catch (error) { $(mode + 'Status').textContent = error.message; }
   };
@@ -821,6 +879,7 @@ for (const mode of ['mix', 'rewrite']) {
   $(mode === 'mix' ? 'bpm' : 'rewriteBpm').oninput = () => settingsChanged(mode);
   settingsChanged(mode);
 }
+$('rewriteBpm').oninput = () => { $('autoTempo').checked = false; settingsChanged('rewrite'); };
 $('rewriteChords').oninput = () => {
   $('manualHarmony').checked = true;
   settingsChanged('rewrite');
@@ -837,81 +896,24 @@ function suggestedBpm(selections, length) {
   return Math.max(30, Math.min(300, Math.round(60 * beats * selections.length / seconds)));
 }
 
-function suggestedChords(track, bar, length) {
-  return inferHarmony(pitchedOnsets(crop(track, bar, '', length), -1), length).symbols;
-}
-
-function inferHarmony(notes, length) {
-  const names = ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
-  const weights = new Map();
-  if (notes.length < Math.max(4, length) || new Set(notes.map(n => n.key % 12)).size < 3) {
-    return {symbols: 'C G Am F', explanation: '멜로디 단서가 적어 기본 진행 C–G–Am–F 사용'};
-  }
-  const histogram = new Float64Array(12);
-  for (const note of notes) {
-    const end = Math.min(length * 4, note.beat + note.beats);
-    for (let i = Math.floor(note.beat / 4); i < Math.ceil(end / 4); i++) {
-      if (!weights.has(i)) weights.set(i, new Float64Array(12));
-      const overlap = Math.min(end, (i + 1) * 4) - Math.max(note.beat, i * 4);
-      const accent = Math.abs(note.beat - Math.round(note.beat / 2) * 2) < .08 ? 1.6 : 1;
-      const weight = overlap * note.velocity * accent;
-      weights.get(i)[note.key % 12] += weight;
-      histogram[note.key % 12] += weight;
-    }
-  }
-  // Correlate the weighted pitch classes with major/minor key profiles.
-  const profiles = [[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
-    [6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17]];
-  let bestFit = -Infinity, tonic = 0, minor = false;
-  profiles.forEach((profile, mode) => {
-    const mean = profile.reduce((a,b) => a+b) / 12;
-    const norm = Math.sqrt(profile.reduce((sum,x) => sum + (x-mean)**2, 0));
-    for (let root = 0; root < 12; root++) {
-      const fit = profile.reduce((sum,x,i) => sum + histogram[(root+i)%12] * (x-mean), 0) / norm;
-      if (fit > bestFit) { bestFit = fit; tonic = root; minor = Boolean(mode); }
-    }
-  });
-  const scale = (minor ? [0,2,3,5,7,8,10] : [0,2,4,5,7,9,11]).map(pc => (pc+tonic)%12);
-  let previous = names[tonic] + (minor ? 'm' : '');
-  const symbols = Array.from({length}, (_, i) => {
-    const w = weights.get(i);
-    if (!w) return previous;
-    let best = -1, choice = previous;
-    for (let root = 0; root < 12; root++) {
-      for (const third of [4, 3]) {
-        if (![root, (root+third)%12, (root+7)%12].every(pc => scale.includes(pc))) continue;
-        const name = names[root] + (third === 3 ? 'm' : '');
-        const score = w[root] * 1.1 + w[(root + third) % 12] + w[(root + 7) % 12];
-        if (score > best || (score === best && name === previous)) { best = score; choice = name; }
-      }
-    }
-    previous = choice;
-    return choice;
-  }).join(' ');
-  return {symbols, explanation: names[tonic] + (minor ? '단조' : '장조') + ' 추정'};
-}
-
-function applyMusicSuggestion(mode, bpm, chords) {
+function applyMusicSuggestion(mode, bpm) {
   $(mode === 'mix' ? 'bpm' : 'rewriteBpm').value = bpm;
-  if (chords) { $('rewriteChords').value = chords; $('manualHarmony').checked = false; }
+  if (mode === 'rewrite') { $('autoTempo').checked = true; $('manualHarmony').checked = false; }
   settingsChanged(mode);
 }
 
-function rankedMaterials(part, length, bass) {
+function rankedMaterials(part, length) {
   const candidates = [];
   part.tracks.forEach((track, index) => {
     if (!track.fourFour) return;
-    const window = recommend(profile(track, true), length, bass);
+    const window = recommend(profile(track, true), length);
     if (!window) return;
-    const notes = pitchedOnsets(crop(track, window.bar, '', length, bass), bass ? 1 : -1);
+    const notes = pitchedOnsets(crop(track, window.bar, '', length), -1);
     if (!notes.length) return;
     const pitches = new Set(notes.map(n => n.key)).size;
     const averageKey = notes.reduce((sum, n) => sum + n.key, 0) / notes.length;
     const coverage = window.count / length;
-    // Favor moving melodic lines and bass material with repeatable attacks in a lower register.
-    const character = bass
-      ? Math.min(notes.length / (2 * length), 1) + (127 - averageKey) / 127
-      : Math.min(pitches / 5, 1) + averageKey / 127;
+    const character = Math.min(pitches / 5, 1) + averageKey / 127;
     candidates.push({index, name: track.name, ...window, pitches, attacks: notes.length,
       score: 3 * coverage + character});
   });
@@ -930,34 +932,33 @@ function refreshPairSuggestions() {
     list.textContent = '추천을 보려면 길이에 1 이상의 정수를 입력하세요.';
     return;
   }
-  const melodies = rankedMaterials(parts[0], length, false);
-  const rhythms = rankedMaterials(parts[1], length, true);
-  const pairs = melodies.flatMap(melody => rhythms.map(bass => ({melody, bass, score: melody.score + bass.score})));
+  const left = rankedMaterials(parts[0], length);
+  const right = rankedMaterials(parts[1], length);
+  const pairs = left.flatMap(first => right.map(second => ({first, second, score: first.score + second.score})));
   if (!pairs.length) {
     list.textContent = '이 길이로 조합할 수 없어요. 길이를 줄이거나 음표가 있는 4/4 트랙이 담긴 파일을 열어 보세요.';
     return;
   }
-  for (const {melody, bass} of pairs.sort((a, b) => b.score - a.score).slice(0, 3)) {
+  for (const {first, second} of pairs.sort((a, b) => b.score - a.score).slice(0, 3)) {
     const row = document.createElement('div');
     row.className = 'pair';
-    const ranges = [melody, bass].map(t => t.name + ' (' + t.bar + '~' + (t.bar + length - 1) + '마디)');
+    const ranges = [first, second].map(t => t.name + ' (' + t.bar + '~' + (t.bar + length - 1) + '마디)');
     const label = document.createElement('strong');
-    label.textContent = '멜로디 ' + ranges[0] + ' + 베이스 리듬 ' + ranges[1];
+    label.textContent = '파일 1 ' + ranges[0] + ' + 파일 2 ' + ranges[1];
     const detail = document.createElement('small');
-    detail.textContent = '멜로디 음높이 ' + melody.pitches + '종 · 베이스 진입 ' + bass.attacks + '회';
-    const selections = [melody, bass].map((item, i) => ({track: parts[i].tracks[item.index], bar: item.bar}));
+    detail.textContent = '파일 1 음높이 ' + first.pitches + '종 · 파일 2 진입 ' + second.attacks + '회';
+    const selections = [first, second].map((item, i) => ({track: parts[i].tracks[item.index], bar: item.bar}));
     const bpm = suggestedBpm(selections, length);
-    const chords = suggestedChords(selections[0].track, melody.bar, length);
-    detail.textContent += ' · 추천 ' + bpm + ' BPM · ' + chords;
+    detail.textContent += ' · 추천 ' + bpm + ' BPM';
     const button = document.createElement('button');
     button.textContent = '이 조합 듣기';
     button.onclick = () => {
-      [melody, bass].forEach((candidate, i) => {
+      [first, second].forEach((candidate, i) => {
         const select = modes.rewrite[i].select;
         select.value = candidate.index;
         select.onchange();
       });
-      applyMusicSuggestion('rewrite', bpm, chords);
+      applyMusicSuggestion('rewrite', bpm);
       $('rewritePlay').click();
     };
     row.append(label, detail, button);
@@ -976,7 +977,7 @@ function refreshFile(index) {
     if (mode === 'mix') $('save').disabled = !ready;
     else {
       $('compare').disabled = !ready;
-      $('autoArrange').disabled = !choices[0].track() || !parts[1]?.tracks.length;
+      $('autoArrange').disabled = !ready;
       if ($('rewriteBass').value === 'auto') $('rewritePlay').disabled = $('autoArrange').disabled;
     }
     $(mode + 'Status').textContent = ready ? '추천 구간을 듣거나 시작 마디를 선택하세요.' : '사용할 MIDI 파일과 4/4 트랙을 선택하세요.';
@@ -1038,13 +1039,13 @@ for (let i = 0; i < 2; i++) {
   };
 }
 
-function crop(track, startBar, role, length, onsetsOnly = false) {
+function crop(track, startBar, role, length) {
   if (!track?.fourFour) throw Error('4/4 트랙을 선택하세요.');
   if (!Number.isSafeInteger(startBar) || startBar < 1) throw Error('시작 마디는 1 이상의 정수로 입력하세요.');
   const start = (startBar - 1) * 4, end = start + length * 4;
   if (startBar + length - 1 > Math.ceil(track.endBeat / 4)) throw Error(track.name + '의 끝을 넘었어요. 표시된 범위에 맞춰 길이나 시작 마디를 바꾸세요.');
   return track.notes.filter(n => n.beat < end &&
-    (onsetsOnly ? n.beat >= start : n.beat + n.beats > start)).map(n => {
+    n.beat + n.beats > start).map(n => {
     const first = Math.max(n.beat, start);
     const last = Math.min(n.beat + n.beats, end);
     return { ...n, role, beat: first - start, beats: last - first };
@@ -1121,159 +1122,33 @@ function pitchedOnsets(notes, pitchOrder) {
   return sorted.filter((note, index) => !index || note.beat !== sorted[index - 1].beat);
 }
 
-function rewriteMelody(source, length, chords) {
-  const ending = (length - 1) * 4;
-  const opening = source.filter(n => n.beat < ending);
-  // Prefer a short, connected phrase with a recognizable pitch contour.
-  const material = opening.length ? opening : source;
-  let motif = material.slice(0, 1), bestScore = -1;
-  for (let i = 0; i < material.length; i++) {
-    const phrase = material.slice(i, i + 4).filter(n => n.beat < material[i].beat + 4);
-    const score = phrase.length + new Set(phrase.map(n => n.key)).size;
-    if (score > bestScore) { motif = phrase; bestScore = score; }
-    if (score === 8) break;
-  }
-  const phrase = opening.map((note, index) => {
-    const limit = Math.min(ending, opening[index + 1]?.beat ?? ending);
-    const chord = chords[Math.floor(note.beat / 4) % chords.length];
-    const emphasized = note.beats >= 1 || Math.abs(note.beat - Math.round(note.beat / 2) * 2) < .06;
-    const clashes = chord.some(pc => [1, 11].includes((note.key - pc + 12) % 12));
-    const key = emphasized && clashes && !chord.includes(note.key % 12) ? nearestChordKey(note.key, chord) : note.key;
-    return { ...note, key, beats: Math.min(note.beats, limit - note.beat) };
+const bassProgram = 33;
+let versions = [];
+function recompose() {
+  versions = arrange();
+  solo = null;
+  muted.clear();
+  $('versions').replaceChildren();
+  versions.forEach((result, index) => {
+    const button = document.createElement('button');
+    button.textContent = '버전 ' + 'ABC'[index];
+    button.onclick = () => { rewriteResult = result; $('rewritePlay').click(); };
+    $('versions').append(button);
   });
-  // Restate the opening contour in the last bar, leaving the final note sustained.
-  const span = Math.max(1, motif.at(-1).beat - motif[0].beat);
-  const originalEnding = source[opening.length];
-  const pickup = originalEnding?.beat < (ending + .5) ? .75 : .25;
-  const cadence = motif.map((note, index) => {
-    const beat = ending + pickup + 2.25 * (note.beat - motif[0].beat) / span;
-    const next = motif[index + 1];
-    const beats = next ? Math.min(.5, 2.25 * (next.beat - note.beat) / span * .8) : length * 4 - beat;
-    const key = next ? note.key : nearestChordKey(note.key, chords[(length - 1) % chords.length]);
-    return { ...note, key, beat, beats };
-  });
-  return [...phrase, ...cadence];
-}
-
-function nearestChordKey(key, tones) {
-  for (let distance = 0; distance < 12; distance++) {
-    for (const candidate of [key - distance, key + distance]) {
-      if (candidate >= 0 && candidate <= 127 && tones.includes(candidate % 12)) return candidate;
-    }
-  }
-}
-
-const bassProgram = 33; // GM fingered electric bass (zero-based).
-
-function lowBassKey(target, tones) {
-  let best;
-  for (let key = 28; key <= 52; key++) {
-    if (tones.includes(key % 12) && (best === undefined || Math.abs(key - target) < Math.abs(best - target))) best = key;
-  }
-  if (best === undefined) throw Error('베이스를 만들 수 없는 화음이에요. 마디별 코드를 확인하세요.');
-  return best;
-}
-
-function arrangeBass(source, chords, length, simple) {
-  let previousKey = Math.min(40, Math.max(28, source[0].key));
-  if (simple) {
-    return Array.from({length}, (_, bar) => {
-      const root = chords[bar % chords.length][0];
-      previousKey = lowBassKey(previousKey, [root]);
-      return {role:'bass', key:previousKey, beat:bar * 4, beats:bar === length - 1 ? 4 : 3.5, velocity:76};
-    });
-  }
-  const notes = [];
-  const end = length * 4;
-  for (const [i, note] of source.entries()) {
-    const bar = Math.floor(note.beat / 4);
-    const chord = chords[bar % chords.length];
-    const last = notes.at(-1);
-    const first = !last || Math.floor(last.beat / 4) !== bar;
-    const ending = i === source.length - 1 && bar === length - 1;
-    const strong = Math.abs(note.beat - Math.round(note.beat / 2) * 2) < .06;
-    const target = previousKey * .8 + Math.max(28, Math.min(52, note.key)) * .2;
-    const key = lowBassKey(target, first || strong || ending ? [chord[0]] : chord);
-    const beats = ending ? end - note.beat : Math.min(note.beats, (bar + 1) * 4 - note.beat);
-    if (!first && last.key === key && note.beat - last.beat < .5) {
-      last.beats = Math.max(last.beats, note.beat + beats - last.beat);
-      continue;
-    }
-    notes.push({...note, role:'bass', key, beats, velocity:Math.round(24 + note.velocity * .55)});
-    previousKey = key;
-  }
-  const last = notes.at(-1);
-  if (last.beat < end - 4) {
-    notes.push({...last, beat:end - 4, beats:4, key:lowBassKey(last.key, [chords[(length - 1) % chords.length][0]])});
-  }
-  return notes;
-}
-
-function recompose(bpm) {
-  const [lead, rhythm] = modes.rewrite;
-  const melody = pitchedOnsets(lead.readNotes(), -1);
-  const automatic = $('rewriteBass').value === 'auto';
-  const length = lengthOf('rewrite');
-  const harmony = $('manualHarmony').checked
-    ? {symbols: $('rewriteChords').value.trim(), explanation: '직접 지정한 코드'}
-    : inferHarmony(melody, length);
-  const chords = harmony.symbols.split(/\s+/).map(readChord);
-  const resolution = rhythm.track()?.ppqn ?? lead.track().ppqn;
-  const ppqn = resolution * Math.ceil(960 / resolution);
-  const endBeat = length * 4;
-  const simple = $('rewriteBass').value === 'simple';
-  const rewritten = rewriteMelody(melody.map(n => ({...n, role:'melody'})), length, chords);
-  const arrangement = automatic ? autoBassArrangement(rewritten, chords, length) : null;
-  const adjustedBass = arrangement?.notes ?? arrangeBass(pitchedOnsets(rhythm.readNotes(), 1), chords, length, simple);
-  // A multiple of the source bass resolution keeps its entrances exact on export.
-  const notes = [rewritten, adjustedBass].flatMap(track => {
-    const endTick = length * 4 * ppqn;
-    const starts = track.map(n => Math.min(endTick - 1, Math.round(n.beat * ppqn)));
-    return track.flatMap((note, index) => {
-      const start = starts[index];
-      const limit = starts[index + 1] ?? endTick;
-      if (start === limit) return [];
-      const end = Math.min(limit, Math.max(start + 1, Math.round((note.beat + note.beats) * ppqn)));
-      return [{ ...note, program: note.role === 'bass' ? bassProgram : 0, channel: note.role === 'bass' ? 2 : 0, beat: start / ppqn, beats: (end - start) / ppqn }];
-    });
-  });
-  const leadNotes = notes.filter(n => n.role === 'melody');
-  const keyboards = $('keyboard').checked;
-  if (keyboards) {
-    let cursor = 0, low = leadNotes[0].key, soft = leadNotes[0].velocity;
-    for (let bar = 0; bar < length; bar++) {
-      while (cursor < leadNotes.length && leadNotes[cursor].beat + leadNotes[cursor].beats <= bar * 4) cursor++;
-      if (leadNotes[cursor]) { low = leadNotes[cursor].key; soft = leadNotes[cursor].velocity; }
-      for (let i = cursor; i < leadNotes.length && leadNotes[i].beat < (bar+1)*4; i++) {
-        low = Math.min(low, leadNotes[i].key);
-        soft = Math.min(soft, leadNotes[i].velocity);
-      }
-      const ceiling = Math.min(60, low - 2);
-      for (const pc of chords[bar % chords.length]) {
-        const key = ceiling - ((ceiling - pc) % 12 + 12) % 12;
-        if (key >= 0) notes.push({role:'keys', program:0, channel:3, beat:bar*4, beats:3.5,
-          key, velocity:Math.max(1, Math.round(soft * .45))});
-      }
-    }
-  }
-  const originalPitches = new Map(melody.map(n => [Math.round(n.beat * ppqn), n.key]));
-  const kept = leadNotes.filter(n => n.beat < endBeat - 4 && originalPitches.get(Math.round(n.beat * ppqn)) === n.key).length;
-  const summary = [harmony.explanation, harmony.symbols, '종지 전 멜로디 음높이·시작점 ' + kept + '개 유지', '마지막 마디 음형 변형',
-    (automatic ? '자동 베이스 · ' : simple ? '단순 베이스 · 마디별 근음 ' : '원곡 리듬 베이스 · ') + adjustedBass.length + '음'];
-  if (arrangement) summary.push(arrangement.sources.join(' / '));
-  if (notes.some(n => n.role === 'keys')) summary.push('건반 반주 추가');
-  return { notes, bpm, ppqn, length, summary:summary.join(' · ') };
+  return versions[0];
 }
 
 $('rewritePlay').onclick = () => {
   try {
-    const bpm = selectedBpm('rewrite');
-    const result = rewriteResult ?? recompose(bpm);
+    const result = rewriteResult ?? recompose();
+    [...$('versions').children].forEach((button,i) => button.setAttribute('aria-pressed', versions[i] === result));
+    $('rewriteSummary').textContent = result.bpm+' BPM · 4/4';
     stopAll();
     playbackLabel = '재작곡';
     rewriteResult = result;
     showPartControls(result.notes);
     $('arrangement').textContent = result.summary;
+    if (!$('manualHarmony').checked) $('rewriteChords').value = result.symbols.join(' ');
     $('rewriteSave').disabled = false;
     $('rewriteStop').disabled = false;
     $('rewriteStatus').textContent = '재작곡 재생 준비 중…';
@@ -1294,7 +1169,7 @@ $('autoArrange').onclick = () => {
   $('rewritePlay').click();
 };
 $('rewriteBass').onchange = () => {
-  $('rewritePlay').disabled = $('rewriteBass').value === 'auto' ? $('autoArrange').disabled : !modes.rewrite.every(c=>c.track());
+  $('rewritePlay').disabled = !modes.rewrite.every(c=>c.track());
   const replay = rewrite.running && playbackLabel === '재작곡';
   invalidateRewrite();
   if (replay) $('rewritePlay').click();
@@ -1343,12 +1218,12 @@ function midiBytes(notes, bpm, length, ppqn = 960) {
   }
   const groups = new Map();
   for (const note of notes) {
-    const ch = note.channel === 9 ? 9 : note.role === 'keys' ? 3 : note.role === 'bass' ? 2 : note.role === 'second' ? 1 : 0;
-    const name = (note.role === 'keys' ? 'Keys' : note.role === 'bass' ? 'Bass' : note.role === 'melody' ? 'Melody'
+    const ch = note.arranged ? note.channel : note.channel === 9 ? 9 : note.role === 'keys' ? 3 : note.role === 'bass' ? 2 : note.role === 'second' ? 1 : 0;
+    const name = note.arranged ? note.role : (note.role === 'keys' ? 'Keys' : note.role === 'bass' ? 'Bass' : note.role === 'melody' ? 'Melody'
       : note.role === 'second' ? 'Track 2' : 'Track 1')
       + (ch === 9 ? ' Drums' : '');
     if (!groups.has(name)) groups.set(name, ch === 9 ? [] : [
-      { tick: 0, order: -1, bytes: [192 | ch, note.role === 'bass' ? bassProgram : 0] }
+      { tick: 0, order: -1, bytes: [192 | ch, note.arranged ? note.program : note.role === 'bass' ? bassProgram : 0] }
     ]);
     const events = groups.get(name);
     const start = Math.min(endTick - 1, Math.round(note.beat * ppqn));
