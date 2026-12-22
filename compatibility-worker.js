@@ -87,11 +87,18 @@ function match(A, B, purpose) {
     })),
   };
 }
-function audition(A, B, r) {
-  const files = [A, B].map((f, i) => ({
-    ...analyzeTracks(f.tracks, i, r.length, r.segments[0].starts[i], f.tracks[r.selected[i]?.id]),
-    weight: i ? 1 - r.weight : r.weight,
-  }));
+function audition(A, B, r, variant) {
+  const files = [A, B].map((f, i) => {
+    const start = r.segments[0].starts[i];
+    const track = r.selected[i]?.id;
+    const id = [i, start, r.length, track].join('/');
+    let profile = variant?.cache?.get(id);
+    if (!profile) {
+      profile = analyzeTracks(f.tracks, i, r.length, start, f.tracks[track]);
+      variant?.cache?.set(id, profile);
+    }
+    return { ...profile, weight: i ? 1 - r.weight : r.weight };
+  });
   let chords;
   const opt = {
     length: r.length,
@@ -105,7 +112,8 @@ function audition(A, B, r) {
     song: [],
     finish: (_, c) => (chords = c),
   };
-  const result = compose(files, opt, 0);
+  if (variant) Object.assign(opt, variant.options);
+  const result = compose(files, opt, variant?.seed ?? 0);
   if (!result.notes.length) throw Error('시험 연주에 사용할 음이 없습니다.');
   const pitched = result.notes.filter((n) => n.channel !== 9);
   const melody = pitched.filter((n) => n.role === 'melody');
@@ -146,6 +154,7 @@ function audition(A, B, r) {
   ];
   const values = tests.filter(Number.isFinite);
   return {
+    ...(variant ? { result, chords } : {}),
     symbols: result.symbols,
     notes: result.notes,
     metrics: [...tests, changed].map(percent),

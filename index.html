@@ -154,6 +154,14 @@
   </section>
   <section class="mix" id="rewritePanel">
     <h2>구간 재작곡</h2>
+    <div id="optimizer">
+      <div class="row"><button id="optRun">자동 최적화</button><button id="optCancel" hidden>취소</button></div>
+      <details><summary>최적화 설정</summary><label>분석 <select id="optDepth"><option>빠르게</option><option>정밀하게</option></select></label>
+      <label>목적 <select id="optGoal"></select></label>
+      <label><input type="checkbox" id="optFixed"> 추천 첫 구간으로 고정</label>
+      <label><input type="checkbox" id="optRecord"> 이 기기에 선택 기록 저장</label><button id="optClear">기록 삭제</button></details>
+      <p id="optStatus" role="status"></p><div id="optResults"></div>
+    </div>
     <details id="clipConfig" open><summary>생성 설정</summary>
     <div class="row"><label>길이 <input id="rewriteLength" type="number" min="1" value="4"> 마디</label>
       <span class="presets"><button data-bars="4">4마디</button> <button data-bars="8">8마디</button> <button data-bars="16">16마디</button></span>

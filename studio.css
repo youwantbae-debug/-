@@ -641,3 +641,8 @@ footer .shell {
 #partners input[type=number]{width:85px}
 #partners article {border-top:1px solid #383838;padding:18px 0}
 #partners button {white-space:normal}
+#optimizer {margin:16px 0;overflow-wrap:anywhere}
+#optimizer .row {display:flex;flex-wrap:wrap;gap:8px}
+#optimizer article {padding:14px 0;border-top:1px solid #383838}
+#optimizer details {margin:12px 0;white-space:pre-line}
+#optimizer label {display:inline-flex;align-items:center;gap:6px;margin:6px}

@@ -32,6 +32,173 @@
     $(id).value = value;
     $(id).dispatchEvent(new Event('input', { bubbles: true }));
   }
+  const report = $('optStatus'),
+    results = $('optResults');
+  const names = ['화성', '리듬', '악기·음역', '원곡 보존', '구성', '편곡 균형'];
+  const historyKey = 'midi-room-opt-choices-v1';
+  let job,
+    timeout,
+    external,
+    level = 0.72;
+  $('optGoal').innerHTML = $('matchPurpose').innerHTML;
+  window.addEventListener('partnerestimate', (e) => (external = e.detail));
+  const player = makePlayer(
+    $('mixVolume'),
+    () => {},
+    (e) => {
+      if (e) report.textContent = e.message;
+    },
+    () => level,
+  );
+  player.reset = () => player.stop();
+  function listen(x, notes, name) {
+    stopAll();
+    const power = notes.reduce((s, n) => s + n.velocity ** 2 * n.beats, 0) / (4 * x.length);
+    level = Math.max(0.22, Math.min(0.88, 80 / Math.sqrt(power || 1)));
+    player.title = name;
+    playBars(player, notes, x.bpm, x.length);
+  }
+  function endJob() {
+    clearTimeout(timeout);
+    if (job) {
+      job.onerror = null;
+      job.onmessage = null;
+      job.terminate();
+      job = null;
+    }
+    $('optRun').disabled = false;
+    $('optCancel').hidden = true;
+  }
+  $('optCancel').onclick = () => {
+    endJob();
+    report.textContent = '최적화를 취소했습니다.';
+  };
+  $('optClear').onclick = () => {
+    try {
+      localStorage.removeItem(historyKey);
+      report.textContent = '선택 기록 삭제 완료';
+    } catch {
+      report.textContent = '저장소 접근 실패';
+    }
+  };
+  function display(files, x) {
+    const box = add(results, 'article', '');
+    const best = x.values.indexOf(Math.max(...x.values)),
+      weak = x.values.indexOf(Math.min(...x.values));
+    add(box, 'strong', x.title + ' · 생성 평가 ' + x.score.toFixed(1) + '점');
+    add(
+      box,
+      'p',
+      names[best] +
+        ' 평가가 가장 높습니다. · ' +
+        x.bpm +
+        ' BPM · ' +
+        (x.key?.name || '조성 미확인') +
+        ' · A/B 시작 ' +
+        x.segments[0].starts.join('/') +
+        ' · ' +
+        x.length +
+        '마디',
+    );
+    const row = add(box, 'div', '');
+    row.className = 'row';
+    add(row, 'button', '시험 듣기', () => listen(x, x.trial.notes, x.title));
+    add(row, 'button', '정지', () => player.stop());
+    if (x.clip) add(row, 'button', '편곡 적용', () => apply(files, x, true));
+    else add(box, 'small', '박자 또는 트랙 길이 제한으로 전체 곡 방향만 적용 가능합니다.');
+    add(row, 'button', '전체 곡 방향 적용', () => apply(files, x, false));
+    const d = add(box, 'details', '');
+    add(d, 'summary', '평가 근거와 원곡 비교');
+    add(
+      d,
+      'p',
+      names.map((k, i) => k + ' ' + show(x.values[i])).join(' · ') +
+        '\n수정 전 ' +
+        x.before.toFixed(1) +
+        '점 · ' +
+        names[weak] +
+        ' 항목을 들어보세요. ' +
+        ['강박의 충돌', '킥과 저음의 위치', '겹치는 음역', '두 곡의 동기', '구간 전환', '반주와 선율의 강약'][
+          weak
+        ] +
+        ' 확인을 권합니다.' +
+        (x.trial.metrics[7] == null
+          ? ''
+          : ' · 추적 가능 선율의 음높이 변경 ' + x.trial.metrics[7] + '% (이조 포함)') +
+        ' · 두 원곡의 출처 균형 ' +
+        show(x.representation),
+    );
+    x.sources.forEach((notes, i) => {
+      if (notes.length)
+        add(d, 'button', '원곡 ' + 'AB'[i] + ' · 같은 템포', () => listen(x, notes, '원곡 ' + files[i].name));
+    });
+  }
+  function startOptimization(files, size) {
+    if (job) return;
+    if (!files.every(Boolean)) {
+      report.textContent = '파일 관리에서 MIDI 두 곡을 선택하세요.';
+      return;
+    }
+    player.stop();
+    results.replaceChildren();
+    const start = performance.now(),
+      deep = !!$('optDepth').selectedIndex;
+    const estimate = external && files.every((f, i) => f === external.files[i]) ? external.score : null;
+    report.textContent = '추천 구간 분석 중…';
+    $('optRun').disabled = true;
+    $('optCancel').hidden = false;
+    try {
+      job = new Worker('./optimize-worker.js');
+      timeout = setTimeout(
+        () => {
+          endJob();
+          report.textContent = '시간 제한을 넘었습니다. 더 짧은 MIDI로 시도하세요.';
+        },
+        deep ? 45000 : 20000,
+      );
+      job.onerror = (e) => {
+        console.error(e.message, e.filename, e.lineno);
+        endJob();
+        report.textContent = '최적화 모듈 실행 실패';
+      };
+      job.onmessage = ({ data }) => {
+        if (data.message) {
+          report.textContent = data.message;
+          return;
+        }
+        endJob();
+        if (data.error) {
+          report.textContent = data.error;
+          return;
+        }
+        report.textContent =
+          files.map((f) => f.name).join(' + ') +
+          ' · 외부 예상 ' +
+          (estimate == null ? '없음' : estimate + '점 (선택곡 기준)') +
+          ' · MIDI 정밀 ' +
+          show(data.precision) +
+          '점 · 초기 생성 ' +
+          data.baseline.toFixed(1) +
+          '점 · ' +
+          data.attempts +
+          '회 평가 · ' +
+          ((performance.now() - start) / 1000).toFixed(2) +
+          '초 · 청취 품질을 보장하지 않는 규칙 기반 지표입니다.';
+        data.winners.forEach((x) => display(files, x));
+      };
+      job.postMessage({
+        files,
+        size: size ?? ([4, 8, 16].includes(+$('rewriteLength').value) ? +$('rewriteLength').value : 8),
+        purpose: $('optGoal').selectedIndex,
+        deep,
+        fixed: $('optFixed').checked,
+      });
+    } catch (e) {
+      endJob();
+      report.textContent = e.message;
+    }
+  }
+  $('optRun').onclick = () => startOptimization(parts.map((p) => p.original));
   async function apply(files, r, clip) {
     if (
       (rewriteResult ||
@@ -70,6 +237,41 @@
         $('songBass').value = bass;
         $('songKey').value = arrangementEngine.scales.findIndex((k) => k.name === r.key?.name);
         $('songConfig').open = true;
+      }
+      if (r.options) {
+        const o = r.options;
+        if (clip) {
+          $('styleChoice').value = o.style;
+          $('rich').selectedIndex = o.rich;
+          $('rewriteBass').value = o.bass;
+          $('keyboard').checked = o.keys !== false;
+          $('manualParts').checked = false;
+          $('instruments').hidden = true;
+          setting('changeAmount', Math.round(o.change * 100));
+          versions = [structuredClone(r.trial.result)];
+          priorClip = null;
+          partMixerState.reset();
+          showVersions();
+          showClip(versions[0]);
+        } else {
+          $('songManual').checked = false;
+          $('songStyle').value = o.style;
+          $('songRich').selectedIndex = o.rich;
+          $('songBass').value = o.bass;
+          setting('songChange', Math.round(o.change * 100));
+        }
+        if ($('optRecord').checked)
+          try {
+            const history = JSON.parse(localStorage.getItem(historyKey) || '[]');
+            localStorage.setItem(
+              historyKey,
+              JSON.stringify(
+                [...history, { time: Date.now(), direction: r.title, score: r.score, clip }].slice(-100),
+              ),
+            );
+          } catch {
+            report.textContent = '선택 기록 저장 실패';
+          }
       }
       location.hash = clip ? 'rewritePanel' : 'songPanel';
     } catch (e) {
@@ -128,6 +330,12 @@
       });
       add(row, 'button', '정지', () => preview.stop());
     }
+    add(row, 'button', '자동 최적화', () => {
+      if (job) return;
+      $('optGoal').selectedIndex = r.purpose;
+      location.hash = 'rewritePanel';
+      startOptimization(files, r.length);
+    });
     if (r.clip) add(row, 'button', '구간 설정 적용', () => apply(files, r, true));
     add(row, 'button', '전체 곡 설정 적용', () => apply(files, r, false));
     const d = add(box, 'details', '');

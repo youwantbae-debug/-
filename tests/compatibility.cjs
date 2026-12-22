@@ -103,5 +103,27 @@ async function run() {
     scores.add(r.score);
   }
   assert(scores.size > 3);
+  // A fresh worker imports compatibility-worker once.
+  vm.runInContext(
+    fs.readFileSync('optimize-worker.js', 'utf8').replace("importScripts('./compatibility-worker.js')", ''),
+    ctx,
+  );
+  ctx.postMessage = (m) => {
+    if (m.error) throw Error(m.error);
+    if (m.winners) batch = m;
+  };
+  for (const f of candidates.slice(0, -1)) {
+    batch = null;
+    await ctx.self.onmessage({ data: { files: [base, f], size: 4, purpose: 0, fixed: true } });
+    assert(batch.winners.length && batch.attempts <= 6);
+    assert(batch.winners[0].score >= batch.baseline);
+    for (const x of batch.winners) {
+      assert(x.score >= x.before && x.score <= 100);
+      assert.equal(x.values.length, 6);
+      assert.deepEqual(x.trial.result.notes, x.trial.notes);
+      assert.deepEqual(x.segments[0].starts, batch.winners[0].segments[0].starts);
+    }
+  }
+  console.log('Optimization checks passed');
 }
 run();

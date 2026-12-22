@@ -219,6 +219,11 @@
       el('Compare').textContent =
         item.t.title + ' · 외부 예상 ' + item.score + '점 · 아래 정밀 분석은 선택한 두 파일 기준입니다.';
       $('compat').open = true;
+      window.dispatchEvent(
+        new CustomEvent('partnerestimate', {
+          detail: { files: [$('referenceMidi').files[0], $('candidateMidi').files[0]], score: item.score },
+        }),
+      );
       $('matchRun').click();
       el('Compare').scrollIntoView();
     };

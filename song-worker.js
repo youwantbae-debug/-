@@ -455,7 +455,17 @@ function quality(result, plan, opt) {
         lines[sections.findIndex(isHook)].length / sections.find(isHook).size,
     ) + Number(notes.some((n) => n.beat >= (opt.length - 1) * 4 && n.key % 12 === opt.key.root));
   const participation = unique(notes.map((n) => n.file).filter((i) => i !== undefined)).length;
-  return result.score + transitions / (lines.length - 1) + unity + 0.4 * arc + 0.5 * participation;
+  // Reward a change in instrumentation between sections with different energy,
+  // while retaining at least one common part across the transition.
+  const arrangements = lines.map(line => new Set(line.map(n => n.role)));
+  const contrast = mean(arrangements.slice(1), (roles, i) => {
+    const prior = arrangements[i];
+    const shared = [...roles].filter(role => prior.has(role)).length;
+    const changed = roles.size + prior.size - 2 * shared;
+    const energyGap = Math.abs(sections[i + 1].energy - sections[i].energy);
+    return Number(shared > 0 && (energyGap < 0.12 || changed > 0));
+  });
+  return result.score + transitions / (lines.length - 1) + unity + 0.4 * arc + 0.5 * participation + 0.15 * contrast;
 }
 function generate(files, opt, v, previous, target) {
   const instrumentVersion = previous?.instrumentVersion ?? v;
