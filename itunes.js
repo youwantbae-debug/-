@@ -3,7 +3,7 @@
 const itunes = (() => {
   const pending = new Map();
   const recent = [];
-  const country = 'KR';
+  const country = 'US';
 
   let callbackUntil = 0,
     retryAfter = 0;

@@ -38,13 +38,14 @@ test('Korean and English parameters, pending request reuse, and batch lookup', a
     assert.equal(url.searchParams.get('term'), term);
     assert.equal(url.searchParams.get('attribute'), field);
     assert.equal(url.searchParams.get('entity'), 'song');
-    assert.equal(url.searchParams.get('country'), 'KR');
+    assert.equal(url.searchParams.get('country'), 'US');
     assert.equal(url.searchParams.get('media'), 'music');
     assert.equal(url.searchParams.get('limit'), '30');
     assert.equal(url.searchParams.get('explicit'), 'No');
   }
   await api.lookup(['1', '2']);
   assert.equal(calls.at(-1).pathname, '/lookup');
+  assert.equal(calls.at(-1).searchParams.get('country'), 'US');
   assert.equal(calls.at(-1).searchParams.get('id'), '1,2');
 });
 test('rate limit is shared by both endpoints', async () => {
