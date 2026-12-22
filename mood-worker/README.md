@@ -2,7 +2,7 @@
 
 공개 녹음 검색에 별도 API 키가 필요하지 않습니다. 기존 midi-room-itunes Worker는 변경하지 않습니다. 배포 전 비상업적 사용 조건과 태그 데이터의 별도 라이선스, Cloudflare 사용 한도를 확인하세요.
 
-1. ZIP 전체를 압축 해제합니다. mood-tags.js와 mood-worker 폴더를 나란히 유지하세요.
+1. ZIP 전체를 압축 해제합니다. mood-format.js, mood-tags.js와 mood-worker 폴더를 나란히 유지하세요.
 2. mood-worker 폴더 안에서 파일 탐색기 주소창에 powershell을 입력하고 Enter를 누르세요. Node.js 22 이상을 사용하세요.
 3. 아래 명령을 한 줄씩 실행합니다. Cloudflare 로그인 상태라면 첫 줄은 건너뛸 수 있습니다.
 

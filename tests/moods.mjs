@@ -143,3 +143,25 @@ test('negative intent and tagged recordings only', () => {
   assert.equal(rows.length, 1);
   assert.equal(rank([{ tag: 'dream pop', tracks: [fixture(1)] }], ['몽환적인']).length, 0);
 });
+test('recording and FMA schemas retain units, IDs and tag evidence', () => {
+  const row = {
+    id: '12345678-1234-1234-1234-123456789abc',
+    title: 'Example',
+    'artist-credit': [{ artist: { name: 'A' }, joinphrase: ' & ' }, { name: 'B' }],
+    length: 242000,
+    tags: [{ name: ' Ｄｒｅａｍｙ ', count: 3 }, 'dreamy', { name: 'sad', count: 0 }],
+  };
+  const track = moodFormat.normalize(row, 'MusicBrainz', 'test');
+  assert.equal(track.duration, 242);
+  assert.equal(track.artist, 'A & B');
+  assert.deepEqual(track.tags, ['dreamy']);
+  assert.equal(track.tagCounts.dreamy, 3);
+  const fma = moodFormat.normalize(
+    { fmaId: 12, title: 'Example', artist: 'A', duration: 242, tags: [' Dream  Pop ', 'DREAM POP'] },
+    'FMA',
+    'test',
+  );
+  assert.deepEqual(fma.tags, ['dream pop']);
+  assert.equal(fma.sourceId, '12');
+  assert.equal(fma.duration, 242);
+});

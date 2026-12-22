@@ -2,34 +2,21 @@ import '../mood-tags.js';
 const allowed = new Set(Object.values(globalThis.moodTags).flat());
 const origin = 'https://youwantbae-debug.github.io';
 
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
+import '../mood-format.js';
 function extract(recordings, tags) {
   const groups = new Map(tags.map((tag) => [tag, new Map()]));
-  for (const row of recordings) {
-    if (!uuid.test(row?.id) || typeof row.title !== 'string' || !row.title.trim()) continue;
-    const credit = row['artist-credit'];
-    if (!Array.isArray(credit) || !credit.length || credit.some((c) => !(c.name || c.artist?.name))) continue;
-    const artist = credit
-      .map((c) => (c.name || c.artist.name) + (c.joinphrase || ''))
-      .join('')
-      .trim();
-    if (!artist || !Array.isArray(row.tags)) continue;
-    for (const t of row.tags) {
-      const group = groups.get(t.name?.trim().toLowerCase());
-      if (!group || (t.count != null && !(Number(t.count) > 0))) continue;
-      group.set(row.id, {
-        count: Number(t.count) || 0,
-        tags: row.tags
-          .filter((x) => typeof x?.name === 'string' && (x.count == null || Number(x.count) > 0))
-          .map((x) => x.name.trim().toLowerCase()),
-        title: row.title,
-        artist,
-        url: 'https://musicbrainz.org/recording/' + row.id,
-      });
+  let rejected = 0;
+  recordings.forEach((row, i) => {
+    if (Array.isArray(row?.tags) && !row.tags.length) return;
+    try {
+      const track = moodFormat.normalize(row, 'MusicBrainz', 'recordings[' + i + ']');
+      for (const tag of track.tags) groups.get(tag)?.set(track.id, track);
+    } catch {
+      rejected++;
     }
-  }
-  return [...groups].map(([tag, rows]) => ({ tag, tracks: [...rows.values()] }));
+  });
+  const lists = [...groups].map(([tag, rows]) => ({ tag, tracks: [...rows.values()] }));
+  return { lists, rejected };
 }
 
 async function search(tags, page, storage) {
@@ -57,8 +44,8 @@ async function search(tags, page, storage) {
   if (!response.ok) return [502, { error: 'UPSTREAM', upstreamStatus: response.status }];
   const data = await response.json().catch(() => null);
   if (!Array.isArray(data?.recordings)) return [502, { error: 'FORMAT' }];
-  const lists = extract(data.recordings, tags);
-  return [200, { lists, received: data.recordings.length }];
+  const { lists, rejected } = extract(data.recordings, tags);
+  return [200, { schemaVersion: 2, rejected, lists, received: data.recordings.length }];
 }
 export default {
   async fetch(req, env) {
@@ -69,7 +56,7 @@ export default {
         status,
         headers: { 'Access-Control-Allow-Origin': origin, 'Cache-Control': 'no-store', Vary: 'Origin' },
       });
-    const tags = url.searchParams.getAll('tag').sort(),
+    const tags = url.searchParams.getAll('tag').map(moodFormat.tag).sort(),
       page = url.searchParams.get('page');
     if (
       req.method !== 'GET' ||
@@ -108,7 +95,7 @@ export class MusicBrainzGate {
   }
   async fetch(req) {
     const url = new URL(req.url);
-    const tags = url.searchParams.getAll('tag').sort(),
+    const tags = url.searchParams.getAll('tag').map(moodFormat.tag).sort(),
       page = url.searchParams.get('page');
     const key = JSON.stringify([tags, page]);
     if (this.pending.has(key)) {

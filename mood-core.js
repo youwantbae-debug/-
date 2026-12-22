@@ -92,16 +92,17 @@ globalThis.moodCore = (() => {
       index = new Map(known.filter((t) => t.link).map((t) => [key(t), t]));
     for (const { tag, tracks } of lists)
       tracks.forEach((t) => {
-        const fma = t.source === 'FMA' && /^\d+$/.test(t.fmaId) && t.tags?.includes(tag);
+        const fma = t.source === 'FMA' && /^\d+$/.test(t.sourceId ?? t.fmaId) && t.tags?.includes(tag);
         if (!fma && !/^https:\/\/musicbrainz\.org\/recording\/[a-f0-9-]{36}$/i.test(t.url)) return;
-        const id = fma ? 'fma:' + t.fmaId : t.url;
+        const id = t.id || (fma ? 'fma:' + t.fmaId : t.url);
         if (seen.has(key(t))) return;
         if (seen.has(id)) return;
-        if (!map.has(id)) map.set(id, { ...t, id, tags: new Set(), strength: 0 });
+        if (!map.has(id)) map.set(id, { ...t, id, tags: new Set(), counted: new Set(), strength: 0 });
         const item = map.get(id);
-        if (!item.tags.has(tag)) {
+        if (!item.counted.has(tag)) {
+          item.counted.add(tag);
           item.tags.add(tag);
-          item.strength += Math.log1p(Math.max(0, Number(t.count) || 0));
+          item.strength += Math.log1p(Math.max(0, Number(t.tagCounts?.[tag] ?? t.count) || 0));
         }
         for (const actual of t.tags || []) if (typeof actual === 'string') item.tags.add(actual);
       });

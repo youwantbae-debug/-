@@ -96,6 +96,33 @@
     TIMEOUT: 'MusicBrainz 응답 시간이 초과됐습니다.',
     INPUT: '태그 요청을 확인하세요.',
   };
+  const format = window.moodFormat;
+  async function readJSON(response, file, source) {
+    const type = response.headers.get('content-type') || '';
+    if (!response.ok && source === 'FMA')
+      throw format.problem(
+        file,
+        source,
+        'HTTP ' + response.status,
+        '200',
+        response.status,
+        response.status === 404 ? 'JSON 파일을 찾을 수 없습니다' : '데이터 연결 실패',
+      );
+    if (!/^application\/(?:[\w.-]+\+)?json(?:;|$)/i.test(type))
+      throw format.problem(
+        file,
+        source,
+        'Content-Type ' + type,
+        'application/json',
+        type,
+        source === 'FMA' ? '데이터 형식 불일치' : 'Worker 응답 형식 오류',
+      );
+    try {
+      return await response.json();
+    } catch {
+      throw format.problem(file, source, 'JSON', 'valid JSON', undefined, 'JSON 문법 오류');
+    }
+  }
   async function load(groups, turn, signal) {
     const url = new URL(endpoint);
     url.searchParams.set('page', String(1 + turn));
@@ -113,15 +140,31 @@
     } catch {
       throw Error('추천 서버 연결 실패 · Worker 배포 주소와 네트워크를 확인하세요.');
     }
-    const data = await res.json().catch(() => ({}));
-    if (data.upstreamStatus === 503) throw Error('MusicBrainz 일시 이용 불가(503)');
-    if (!res.ok || !Array.isArray(data.lists))
-      throw Error(
-        messages[data.error] || '추천 서버 오류 (' + res.status + ') · MusicBrainz 연결을 확인하세요.',
-      );
-    if (data.received && !data.lists.some((list) => list.tracks.length))
-      throw Error('MusicBrainz 결과에서 선택한 태그를 확인할 수 없습니다.');
-    return data;
+    const data = await readJSON(res, url.href, 'Worker');
+    if (data?.upstreamStatus === 503) throw Error('MusicBrainz 일시 이용 불가(503)');
+    if (!res.ok) throw Error(messages[data?.error] || 'Worker 연결 실패 · HTTP ' + res.status);
+    const invalid = (field, value) =>
+      format.problem(url.href, 'Worker', field, 'valid Worker response', value, 'Worker 응답 형식 오류');
+    if (!Array.isArray(data?.lists)) throw invalid('lists', data?.lists);
+    const lists = [];
+    let warning = data.rejected > 0 ? 'MusicBrainz 곡 데이터 형식 오류 · 일부 제외' : '';
+    for (const entry of data.lists) {
+      const name = format.tag(entry?.tag);
+      if (!terms.has(name)) {
+        warning = invalid('lists[].tag', entry?.tag).message;
+        continue;
+      }
+      try {
+        const result = format.list(entry.tracks, 'MusicBrainz', url.href, name);
+        lists.push(result);
+        warning = result.issue || warning;
+      } catch (e) {
+        warning = e.message;
+      }
+    }
+    if (!lists.length) throw invalid('lists[].tracks', data.lists);
+    if (warning && !lists.some((l) => l.tracks.length)) throw Error(warning);
+    return { lists, received: Number.isInteger(data.received) ? data.received : 100, warning };
   }
   function filters() {
     for (const [id, get, label] of [
@@ -227,7 +270,7 @@
         }
         const reason = el('p', t.hits.join(' · ') + ' — ');
         const fma = t.source === 'FMA';
-        const link = el('a', (fma ? 'FMA #' + t.fmaId + ' · 곡 검색' : 'MusicBrainz') + ' ↗');
+        const link = el('a', (fma ? 'FMA #' + t.sourceId + ' · 곡 검색' : 'MusicBrainz') + ' ↗');
         reason.append('태그 ' + t.relevant.join(', ') + ' · ');
         link.href = fma
           ? 'https://freemusicarchive.org/search?quicksearch=' + encodeURIComponent(t.artist + ' ' + t.title)
@@ -278,31 +321,49 @@
     showHistory();
   };
   let localIndex;
-  async function localLists(groups, signal) {
-    localIndex ??= fetch('./mood-data/index.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    const index = await localIndex;
-    if (index?.version !== 1 || !Array.isArray(index.tags)) return [];
-    const requested = [...new Set(groups.flatMap((g) => core.tiers(g)))].filter((t) =>
-      index.tags.includes(t),
+  async function localLists(groups, signal, issues) {
+    async function get(file) {
+      let response;
+      try {
+        response = await fetch(file, { signal });
+      } catch (e) {
+        signal.throwIfAborted();
+        throw format.problem(file, 'FMA', 'fetch', 'HTTP response', e, '로컬 데이터 연결 실패');
+      }
+      return readJSON(response, file, 'FMA');
+    }
+    if (!localIndex) {
+      const file = './mood-data/index.json';
+      const index = await get(file);
+      if (index?.version !== 1 || !Array.isArray(index.tags))
+        throw format.problem(file, 'FMA', 'index', 'version 1 with tags array', index);
+      localIndex = new Map();
+      for (const name of index.tags) {
+        if (typeof name !== 'string' || !format.tag(name)) {
+          issues.add(format.problem(file, 'FMA', 'tags[]', 'string', name).message);
+          continue;
+        }
+        localIndex.set(format.tag(name), name);
+      }
+    }
+    const requested = [...new Set(groups.flatMap((g) => core.tiers(g)).map(format.tag))].filter((t) =>
+      localIndex.has(t),
     );
-    return Promise.all(
+    const lists = await Promise.all(
       requested.map(async (tag) => {
+        const file = './mood-data/' + encodeURIComponent(localIndex.get(tag)) + '.json';
         try {
-          const response = await fetch('./mood-data/' + encodeURIComponent(tag) + '.json', { signal });
-          const rows = response.ok ? await response.json() : [];
-          return {
-            tag,
-            tracks: rows.filter(
-              (row) => ['MusicBrainz', 'FMA'].includes(row.source) && row.license && row.tags?.includes(tag),
-            ),
-          };
-        } catch {
-          return { tag, tracks: [] };
+          const result = format.list(await get(file), 'FMA', file, tag);
+          if (result.issue) issues.add(result.issue);
+          return result;
+        } catch (e) {
+          signal.throwIfAborted();
+          issues.add(e.message);
+          return null;
         }
       }),
     );
+    return lists.filter(Boolean);
   }
   let retryAfter = 0;
   async function run(kind) {
@@ -331,24 +392,29 @@
       for (const t of previous) state.seen.add(t.id);
       const known = lib.known();
       const past = history.flatMap((h) => h.rows);
-      const local = await localLists(groups, signal);
+      const issues = new Set();
+      const local = await localLists(groups, signal, issues).catch((e) => {
+        issues.add(e.message);
+        return [];
+      });
       signal.throwIfAborted();
       let lists = local.concat(state.lists || []),
         items = lists ? core.rank(lists, groups, state.seen, known, previous, past, omit) : [];
-      let warning = '';
+      let warning = [...issues].join(' · ');
       if (!items.length && state.turn < 10 && Date.now() >= retryAfter) {
         try {
           const batch = await load(groups, state.turn, signal);
           signal.throwIfAborted();
           lists = batch.lists;
+          warning = [warning, batch.warning].filter(Boolean).join(' · ');
           state.turn = batch.received < 100 ? 10 : state.turn + 1;
           state.lists = lists;
           state.time = Date.now();
           items = core.rank(local.concat(lists), groups, state.seen, known, previous, past, omit);
         } catch (e) {
           signal.throwIfAborted();
-          retryAfter = Date.now() + 60000;
-          warning = e.message;
+          if (/한도|503/.test(e.message)) retryAfter = Date.now() + 60000;
+          warning = [warning, e.message].filter(Boolean).join(' · ');
         }
       }
       sessions.set(key, state);
@@ -358,7 +424,7 @@
           (warning || (Date.now() < retryAfter ? 'MusicBrainz 재시도 대기 중' : '새로운 검증 태그 곡 부족')) +
           (local.some((list) => list.tracks.length)
             ? ' · 로컬 목록에 새 곡 없음'
-            : ' · 검증된 로컬 데이터 미설정') +
+            : ' · 일치하는 로컬 태그 곡 없음') +
           (current.length ? ' · 기존 목록 유지' : '');
         return;
       }
