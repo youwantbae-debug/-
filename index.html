@@ -3,63 +3,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MIDI Room</title>
-<style>
-  * { box-sizing: border-box }
-  body { margin: 0; background: #131914; color: #eff4eb; font: 16px system-ui; color-scheme: dark }
-  main { max-width: 1100px; margin: auto; padding: 28px 18px }
-  h1 { font-size: clamp(34px, 7vw, 62px); margin: 12px 0 }
-  h2, h3 { margin: 0 0 12px }
-  p, small, label { color: #bbcbb4 }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
-  section { padding: 18px; border: 1px solid #42523d; border-radius: 14px; background: #1d271e }
-  .mix { margin-top: 18px }
-  article { border-top: 1px solid #42523d; padding: 16px 0 }
-  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 }
-  input, select, button { font: inherit; max-width: 100% }
-  button, select, input[type=number] { padding: 8px; border: 1px solid #637559; border-radius: 6px; background: #263628 }
-  button { cursor: pointer }
-  button.primary { background: #c6e69c; color: #152013; font-weight: 700 }
-  button:disabled { opacity: .5; cursor: default }
-  input[type=number] { width: 85px }
-  #rewriteChords { width: 18em; padding: 8px; border: 1px solid #637559; border-radius: 6px; background: #263628 }
-  input[type=range] { accent-color: #c6e69c; vertical-align: middle }
-  .seek, canvas { display: block; width: 100%; margin: 9px 0 }
-  canvas { height: 106px; border: 1px solid #53684c; border-radius: 6px; cursor: crosshair }
-  .choice label { display: block; margin-bottom: 8px }
-  .choice select { display: block; width: 100% }
-  .status { min-height: 24px; overflow-wrap: anywhere }
-  details { margin: 12px 0 }
-  summary { cursor: pointer }
-  .choice { min-width: 0; overflow-wrap: anywhere }
-  .bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px }
-  .bars button { font-size: .8rem; padding: 5px }
-  .bars [aria-pressed=true] { background: #c6e69c; color: #152013 }
-  .choice p { margin: 6px 0 }
-  #rewritePairs { margin-bottom: 18px }
-  .pair { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid #42523d; overflow-wrap: anywhere }
-  #versions button[aria-pressed=true], #partMixer button[aria-pressed=true] { background: #c6e69c; color: #152013 }
-  #partMixer output { min-width: 4ch }
-  @media (max-width: 690px) { .grid { grid-template-columns: 1fr } }
-  nav a {color:#c6e69c; padding:6px 0; margin-right:12px}
-  fieldset {min-width:0; border:1px solid #53684c; border-radius:9px}
-  #songPanel {overflow-wrap:anywhere}
-  #songRoles label {display:inline-block; margin:6px}
-  #timeline {display:flex; gap:3px; overflow-x:auto; padding:6px 0}
-  #timeline button {min-width:98px; font-size:.86rem; white-space:pre-line; border-top:5px solid #81a572}
-  #timeline [aria-current=true] {background:#395237}
-  #songPanel button[aria-pressed=true] {background:#c6e69c; color:#152013}
-  #songReport {white-space:pre-line; color:#bbcbb4; line-height:1.6}
-  #songRows .row {border-top:1px solid #42523d; padding-top:10px}
-  #songRows small {flex-basis:100%}
-  @media(max-width:520px){main{padding:12px 8px}section{padding:12px} #songPanel input[type=range]:not(.seek){width:105px}}
-</style>
+<link rel="stylesheet" href="./studio.css">
+<header><div class="shell">
+  <h1><i data-icon="wave"></i>MIDI Room</h1>
+  <nav aria-label="작업 공간">
+    <a href="#files"><i data-icon="folder"></i>파일 관리</a>
+    <a href="#mixPanel"><i data-icon="mix"></i>합쳐 듣기</a>
+    <a href="#rewritePanel"><i data-icon="cut"></i>구간 재작곡</a>
+    <a href="#songPanel"><i data-icon="song"></i>전체 곡 재작곡</a>
+  </nav>
+</div></header>
 <main>
-  <h1>MIDI Room</h1>
-  <div role="status" id="soundStatus"></div>
-  <p>MIDI 파일 두 개를 열고, 원하는 트랙과 구간을 들어보세요.</p>
-  <div class="row"><button id="stopAll">모두 정지</button><label>전체·구간 재생 음량 <input id="mixVolume" type="range" min="0" max="100" value="100"></label></div>
-  <nav class="row"><a href="#mixPanel">합쳐 듣기</a><a href="#rewritePanel">구간 재작곡</a><a href="#songPanel">전체 곡 재작곡</a></nav>
-  <div class="grid" id="files"></div>
+  <div id="soundStatus" role="status"></div>
+  <div id="library">
+    <h2>파일 관리</h2>
+    <p>함께 사용할 MIDI 파일 두 개를 불러오세요.</p>
+    <div class="grid" id="files"></div>
+    <div id="next"><a class="primary" href="#mixPanel">합쳐 듣기 <i data-icon="arrow"></i></a></div>
+  </div>
+  <div id="required" hidden><a href="#files">파일 관리에서 MIDI 파일 두 개를 불러오세요 →</a></div>
   <section class="mix" id="mixPanel">
     <h2>두 트랙 합쳐 듣기</h2>
     <div class="row"><label>길이 <input id="mixLength" type="number" min="1" value="4"> 마디</label>
@@ -69,8 +31,10 @@
     <details><summary>추가 베이스 (선택)</summary><div id="extraBass"></div>
       <label>베이스 음높이 <select id="bassMode"><option value="original">원본</option><option value="follow">화음에 맞춤</option></select></label></details>
     <details><summary>상세 설정</summary><div class="row"><label>재생·저장 BPM <input id="bpm" type="number" min="30" max="300" value="90"></label>
-      </div></details>
+      </div>
     <button id="mixMusic">현재 구간에 추천 BPM 적용</button>
+    </details>
+
     <p id="mixSummary"></p>
     <div class="row"><button class="primary" id="mixPlay" disabled>합쳐 듣기</button>
       <button id="mixStop" disabled>정지</button><button id="save" disabled>MIDI 저장</button></div>
@@ -78,17 +42,18 @@
   </section>
   <section class="mix" id="rewritePanel">
     <h2>구간 재작곡</h2>
+    <details id="clipConfig" open><summary>생성 설정</summary>
     <div class="row"><label>길이 <input id="rewriteLength" type="number" min="1" value="4"> 마디</label>
       <span class="presets"><button data-bars="4">4마디</button> <button data-bars="8">8마디</button> <button data-bars="16">16마디</button></span>
-      <button id="rewriteRecommend">추천 구간 적용</button></div>
+      </div>
+    <div class="row"><label>파일 1 : 파일 2 <input id="balance" type="range" value="50"><output id="balanceValue">50 : 50</output></label></div>
+    <details><summary>고급 설정</summary>
     <div class="row" id="options">
       <label>스타일 <select id="styleChoice"><option>자동</option><option>발라드</option><option>팝</option><option>록</option><option>힙합</option></select></label>
       <label>풍성함 <select id="rich"><option>심플</option><option selected>균형</option><option>풍부</option></select></label>
       <label>베이스 <select id="rewriteBass"><option value="auto">자동</option><option value="soft">부드럽게</option><option value="strong">강하게</option><option value="off">제외</option></select></label>
     </div>
-    <details><summary>원곡 반영과 악기 구성</summary>
-      <div class="row" id="weights">
-        <label>파일 2 <input id="balance" type="range" min="0" max="100" value="50"> 파일 1 <output>50%</output></label>
+    <div class="row" id="weights">
         <label>원곡 유지 <input id="changeAmount" type="range" value="50"> 변형 <output>50%</output></label>
         <label><input type="checkbox" id="manualParts"> 악기 구성 직접 설정</label>
       </div><div id="instruments" hidden></div>
@@ -103,30 +68,43 @@
       <fieldset><legend>파일 2</legend><div class="row" id="bassCandidates1"></div></fieldset>
       <div class="row"><label>구간 번호 <input id="bassSection" type="number" min="1" value="1"></label>
       <span id="sectionRange"></span><label>베이스 출처 <select id="sectionSource"><option value="auto">자동</option><option value="1">파일 1</option><option value="2">파일 2</option><option value="simple">간단한 저음</option><option value="none">베이스 없음</option></select></label></div></details>
-    <button id="rewriteMusic">현재 구간에 추천 BPM·코드 적용</button>
+    <p class="row"><button id="rewriteMusic">현재 구간에 추천 BPM·코드 적용</button>
+
+    <button id="compare" disabled>같은 구간 합쳐 듣기</button>
+
+    <button id="autoArrange" disabled>자동 베이스로 재작곡</button>
+
+    <button id="rewriteRecommend">추천 구간 적용</button></p>
+    </details>
+
+    </details>
+    <div class="row"><button class="primary" id="rewritePlay" disabled>구간 재작곡 생성</button>
+</div>
+    <div id="clipResult" hidden>
+    <h3 id="clipName"></h3><p id="rewriteSummary"></p>
     <div id="versions" class="row"></div>
-    <p id="rewriteSummary"></p>
-    <div class="row"><button class="primary" id="rewritePlay" disabled>추천 재작곡</button><button id="autoArrange" disabled>자동 베이스로 재작곡</button><button id="compare" disabled>같은 구간 합쳐 듣기</button>
-      <button id="rewriteStop" disabled>정지</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
-    <p id="arrangement"></p>
+    <input class="seek" id="clipSeek" aria-label="재작곡 위치" type="range" value="0" step=".01">
+    <div class="row" id="clipActions"><button id="clipPause">일시정지</button><button id="rewriteStop" disabled>정지</button><button id="redoClip">다시 생성</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
+    <details><summary>악기 믹서</summary>
     <fieldset id="partMixer" hidden><legend>미리듣기 음량</legend>
       <div class="row" id="partPresets"></div><div id="partRows"></div>
       <small>음량과 음소거, 혼자 듣기는 미리듣기에 적용됩니다. 악기 변경은 저장에도 반영됩니다.</small>
-    </fieldset><details><summary>트랙별 분석과 역할 추정 신뢰도</summary><div id="analysis" style="white-space:pre-wrap"></div></details><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
+    </fieldset></details><details><summary>편곡 정보 및 트랙별 분석과 역할 추정 신뢰도</summary><p id="arrangement"></p><div id="analysis" style="white-space:pre-wrap"></div></details></div><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
   </section>
   <section class="mix" id="songPanel">
     <h2>전체 곡 재작곡</h2>
-    <fieldset id="songOptions">
+    <details id="songConfig" open><summary>생성 설정</summary><fieldset id="songOptions">
       <div class="row">
         <label>음악 길이 <select id="songLength"><option value="60">1분</option><option value="120">2분</option><option value="180">3분</option><option value="240">4분</option><option value="custom">직접 입력</option><option value="0">자동</option></select></label>
         <label hidden id="durationBox"><input id="durationInput" type="number" min="30" max="600" value="90"> 초 (30~600)</label>
+        <label>파일 1 : 파일 2 <input id="songRatio" type="range" value="70"><output id="ratioValue">70 : 30</output></label>
+      </div>
+      <details><summary>고급 설정</summary><div class="row">
         <label>스타일 <select id="songStyle"><option>자동</option><option>팝</option><option>록</option><option>발라드</option><option>힙합</option><option>재즈</option></select></label>
         <label>풍성함 <select id="songRich"><option>심플</option><option selected>균형</option><option>풍부</option></select></label>
         <label>베이스 <select id="songBass"><option value="auto">자동</option><option value="soft">부드럽게</option><option value="strong">강하게</option><option value="off">제외</option></select></label>
       </div>
-      <details><summary>원곡 비율 · 변형 · BPM · 조성 · 악기 구성</summary>
         <div class="row">
-          <label>파일 1 : 파일 2 <input id="songRatio" type="range" value="70"><output id="ratioValue">70 : 30</output></label>
           <label>변형 <input id="songChange" type="range" value="60"><output id="changeValue">60%</output></label>
         </div>
         <div class="row">
@@ -136,11 +114,11 @@
         </div>
         <div id="songRoles" hidden></div>
       </details>
-    </fieldset>
+    </fieldset></details>
     <div class="row"><button id="generateSong" class="primary" disabled>전체 곡 생성</button><button id="cancelSong" hidden>작업 취소</button></div>
     <p id="songStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
     <div id="songResult" hidden>
-      <h3 id="songTitle"></h3>
+      <h3 id="songName"></h3><p id="songTitle"></p>
       <div id="timeline" aria-label="구간을 선택하면 해당 위치부터 재생합니다"></div>
       <input class="seek" aria-label="전체 곡 재생 위치" id="songSeek" type="range" min="0" step=".01" value="0">
       <output id="songClock"></output>
@@ -148,11 +126,11 @@
         <button id="songPlay" class="primary">전체 곡 재생</button><button id="songPause">일시정지</button><button id="songStop">정지</button>
         <button id="songMidi">MIDI 저장</button><button id="songWav">WAV 저장</button>
       </div>
-      <fieldset><legend id="sectionName"></legend>
+      <details><summary>구간 편집 · <span id="sectionName"></span></summary>
         <div class="row"><button id="playSection">구간만 재생</button><label><input id="loopSection" type="checkbox"> 구간 반복</label><button id="redoSection">이 구간 다시 생성</button></div>
         <p id="sectionInfo"></p>
-      </fieldset>
-      <details open><summary>악기와 음량</summary>
+      </details>
+      <details><summary>악기 믹서</summary>
         <div class="row" id="songPresets"></div><div id="songRows"></div>
         <small>음량·음소거·혼자 듣기는 재생과 WAV에 적용됩니다. MIDI에는 모든 파트와 선택한 음색을 저장합니다.</small>
       </details>
@@ -161,6 +139,12 @@
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
 </main>
+<footer><div class="shell">
+  <div class="playing"><i data-icon="wave"></i><span id="now">재생 대기</span></div>
+  <div class="transport"><button id="toggle" class="primary" disabled aria-label="재생"><i data-icon="play"></i></button><button id="stopAll" aria-label="정지"><i data-icon="stop"></i></button></div>
+  <div class="progress"><time id="elapsed">0:00</time><input id="scrub" aria-label="재생 위치" type="range" min="0" step=".01" value="0" disabled><time id="endTime">0:00</time></div>
+  <label class="master"><i data-icon="volume"></i><input id="mixVolume" aria-label="전체 음량" type="range" min="0" max="100" value="100"></label>
+</div></footer>
 <script src="./arrange.js"></script>
 <script src="./auto-bass.js"></script>
 <script src="./soundfont.js"></script>
@@ -327,7 +311,9 @@ function connectPart(context,node,role,output){
   pan.pan.value = ({counter:.26,keys:-.32,guitar:-.24,pad:.38})[role] || 0;
   node.connect(pan).connect(output);
 }
+let transport=null;
 function makePlayer(volume, update, done, levelForRole) {
+  const level=()=>Number(volume.value)/100*.65*(volume.id==='mixVolume'?1:$('mixVolume').valueAsNumber/100);
   let timer, output, gain, token = 0, running = false, position = 0;
   const sources = new Set();
   const partOutputs = new Map();
@@ -340,6 +326,7 @@ function makePlayer(volume, update, done, levelForRole) {
     get running() { return running; },
     get position() { return position; },
     stop() {
+      if(transport?.player===player) transport=null;
       token++;
       running = false;
       clearInterval(timer);
@@ -355,7 +342,9 @@ function makePlayer(volume, update, done, levelForRole) {
       output = gain = null;
     },
     async play(notes, from, to, repeat = () => false, loopStart = from) {
+      if(transport && transport.player!==player) stopAll();
       player.stop();
+      transport={player,from:loopStart,to,seek:at=>player.play(notes,at,to,repeat,loopStart)};
       const run = token;
       position = from;
       running = true;
@@ -365,7 +354,7 @@ function makePlayer(volume, update, done, levelForRole) {
         const [, bank] = await Promise.all([audio.resume(), loadSoundFont(audio)]);
         if (run !== token) return;
         gain = audio.createGain();
-        gain.gain.value = Number(volume.value) / 100 * .65;
+        gain.gain.value = level();
         if (notes[0]?.arranged) {
           connectMaster(audio,gain);
         } else gain.connect(audio.destination);
@@ -428,9 +417,8 @@ function makePlayer(volume, update, done, levelForRole) {
       }
     }
   };
-  volume.addEventListener('input', () => {
-    if (gain) gain.gain.setTargetAtTime(Number(volume.value) / 100 * .65, audio.currentTime, .01);
-  });
+  player.refreshVolume=()=>{if(gain)gain.gain.setTargetAtTime(level(),audio.currentTime,.01)};
+  if(volume.id!=='mixVolume')volume.addEventListener('input',player.refreshVolume);
   return player;
 }
 
@@ -568,6 +556,8 @@ function invalidateRewrite() {
   versions = [];
   $('versions').replaceChildren();
   $('arrangement').textContent = '';
+  $('clipConfig').open=true;
+  $('clipResult').hidden=true;
   $('partMixer').hidden = true;
   rewriteResult = null;
   $('rewriteSave').disabled = true;
@@ -594,7 +584,7 @@ function addTrack(container, track, players) {
   const row = document.createElement('article');
   row.innerHTML = `
     <h3></h3>
-    <small>초록은 선율 악기, 주황은 드럼입니다.</small>
+    <small class="instrument"></small>
     <canvas aria-hidden="true"></canvas>
     <small class="position"></small>
     <input class="seek" aria-label="재생 위치" type="range" min="0" step=".001" value="0">
@@ -612,7 +602,13 @@ function addTrack(container, track, players) {
     </div>
     <small class="state" role="status"></small>`;
   row.querySelector('h3').textContent = track.name;
-  container.append(row);
+  const detail=document.createElement('details');
+  const heading=document.createElement('summary');
+  heading.textContent=track.name+' · '+track.notes.length+'음';
+  row.querySelector('h3').remove();
+  row.querySelector('.instrument').textContent=[...new Set(track.notes.map(n=>'Ch '+(n.channel+1)+' · '+(n.channel===9?'드럼':instruments[n.program]||'GM '+n.program)))].join(' / ');
+  detail.append(heading,row);
+  container.append(detail);
   const find = (selector) => row.querySelector(selector);
   const canvas = find('canvas'), seek = find('.seek'), from = find('.from'), to = find('.to');
   const pen = canvas.getContext('2d');
@@ -670,6 +666,7 @@ function addTrack(container, track, players) {
     draw(player.position);
     find('.state').textContent = error ? error.message : '재생 완료';
   });
+  player.title=track.name;
   players.push(player);
   player.reset = () => {
     player.stop();
@@ -685,7 +682,7 @@ function addTrack(container, track, players) {
     if (mix.running) stopMix();
     if (position < a || position >= b) position = a;
     find('.state').textContent = '재생 중';
-    player.play(track.notes, position, b, () => find('.loop').checked);
+    player.play(track.notes, position, b, () => find('.loop').checked,a);
   }
   function move(time) {
     const wasRunning = player.running;
@@ -786,7 +783,7 @@ function createChoice(mode, fileIndex, role, optional = false) {
   box.innerHTML = '<label><span></span><select disabled></select></label><p class="range"></p><small class="first"></small>' +
     '<div class="row"><label>시작 마디 <input type="number" min="1" value="1" disabled></label>' +
     '<button class="jump">첫 음으로 이동</button><button class="solo">선택 구간만 듣기</button></div>' +
-    '<div class="bars"></div><div class="row"><button class="prev">앞 마디</button><button class="next">뒤 마디</button></div>' +
+    '<details><summary>마디 선택</summary><div class="bars"></div><div class="row"><button class="prev">앞 마디</button><button class="next">뒤 마디</button></div></details>' +
     '<p class="reason"></p><p class="issue"></p><button class="fix" hidden></button><small class="soloStatus" role="status"></small>';
   const q = selector => box.querySelector(selector);
   q('span').textContent = '파일 ' + (fileIndex + 1) + ' · ' + role;
@@ -798,6 +795,7 @@ function createChoice(mode, fileIndex, role, optional = false) {
     q('.soloStatus').textContent = error ? error.message : '구간 재생 완료';
   });
   player.reset = () => { player.stop(); q('.soloStatus').textContent = ''; };
+  player.title=()=>track()?.name+' · 선택 구간';
   const track = () => select.value === '' ? null : parts[fileIndex]?.tracks[Number(select.value)];
   function go(start) {
     bar.value = start;
@@ -1061,8 +1059,13 @@ function refreshFile(index) {
 
 for (let i = 0; i < 2; i++) {
   const panel = document.createElement('section');
-  panel.innerHTML = `<h2>파일 ${i + 1}</h2><label>MIDI 파일 열기
-    <input type="file" accept=".mid,.midi,audio/midi"></label><p role="status"></p><div class="row"><button class="fullPlay" disabled>원본 전체 듣기</button><button class="fullStop" disabled>정지</button><small class="fullState" role="status"></small></div><div class="tracks"></div>`;
+  panel.innerHTML = `<h3>파일 ${i+1}</h3>
+    <label class="drop"><canvas width="800" height="160" aria-hidden="true"></canvas>
+    <input type="file" aria-label="파일 ${i+1} 열기" accept=".mid,.midi,audio/midi">
+    <span><i data-icon="upload"></i><b>MIDI 파일 선택</b></span>
+    <small>여기로 드래그하거나 클릭하세요</small></label>
+    <p role="status"></p><div class="row"><button class="fullPlay" disabled>원곡 재생</button><button class="fullStop" disabled>정지</button><small class="fullState" role="status"></small></div>
+    <details><summary>트랙 및 피아노 롤</summary><div class="tracks"></div></details>`;
   $('files').append(panel);
   const file = panel.querySelector('input'), info = panel.querySelector('p');
   const list = panel.querySelector('.tracks');
@@ -1076,6 +1079,7 @@ for (let i = 0; i < 2; i++) {
     fullStop.disabled = true;
     state.textContent = error ? error.message : '전체 재생 완료';
   });
+  whole.title=()=>part.name;
   whole.reset = () => { whole.stop(); fullStop.disabled = true; state.textContent = ''; };
   fullStop.onclick = whole.reset;
   fullPlay.onclick = () => {
@@ -1098,6 +1102,8 @@ for (let i = 0; i < 2; i++) {
     part.players = [];
     list.replaceChildren();
     refreshFile(i);
+    panel.querySelector('b').textContent='MIDI 파일 선택';
+    panel.querySelector('details').open=false;
     info.textContent = '파일 읽는 중…';
     try {
       if (selected.size > 20 * 1024 * 1024) throw Error('20MB 이하 MIDI 파일을 선택하세요.');
@@ -1105,7 +1111,9 @@ for (let i = 0; i < 2; i++) {
       if (load !== part.load) return;
       part.tracks = tracks;
       fullPlay.disabled = !tracks.length;
-      info.textContent = selected.name + ' · 음표가 있는 트랙 ' + tracks.length + '개';
+      const end = Math.max(0,...tracks.map(t=>t.beatTime(t.endBeat)));
+      info.textContent = tracks.length ? formatTime(end)+' · '+tracks.length+' 트랙 · '+Math.round(60/tracks[0].beatTime(1))+' BPM' : '음표가 없습니다.';
+      panel.querySelector('b').textContent = selected.name;
       for (const track of tracks) addTrack(list, track, part.players);
       refreshFile(i);
     } catch (error) {
@@ -1214,6 +1222,12 @@ $('rewritePlay').onclick = () => {
     stopAll();
     playbackLabel = '재작곡';
     rewriteResult = result;
+    $('clipConfig').open=false;
+    $('clipResult').hidden=false;
+    $('clipName').textContent='구간 재작곡 · 버전 '+'ABC'[versions.indexOf(result)];
+    $('clipSeek').max=result.length*240/result.bpm;
+    $('clipSeek').value=0;
+    $('rewriteSummary').textContent=formatTime(+$('clipSeek').max)+' · '+result.summary.split(' · ').slice(0,3).join(' · ');
     partMixerState.show(result.notes);
     $('arrangement').textContent = result.summary;
     if (!$('manualHarmony').checked) $('rewriteChords').value = result.symbols.join(' ');
@@ -1341,4 +1355,5 @@ $('rewriteSave').onclick = () => {
 };
 </script>
 <script src="./song.js"></script>
+<script src="./studio.js"></script>
 </html>

@@ -32,6 +32,8 @@
     },
     songLevel,
   );
+  player.title = '전체 곡 재작곡';
+  player.isSong = true;
   player.reset = () => {
     player.stop();
     paused = false;
@@ -131,6 +133,7 @@
     $('sectionInfo').textContent = describe(current()).split('\n').slice(1).join('\n');
   }
   function display() {
+    $('songConfig').open = false;
     $('songResult').hidden = false;
     $('songTitle').textContent = [
       clock(seconds(result.length)),
@@ -146,7 +149,8 @@
       const button = document.createElement('button');
       button.style.flexGrow = s.size;
       button.style.borderTopWidth = Math.round(s.energy * 9) + 'px';
-      button.textContent = s.title + '\n' + clock(seconds(s.start)) + '–' + clock(seconds(s.end));
+      const names = {Intro:'도입부','Verse 1':'전개 1','Verse 2':'전개 2','Pre-Chorus':'고조',Chorus:'후렴',Bridge:'전환부','Final Chorus':'마지막 후렴',Outro:'마무리'};
+      button.textContent = (names[s.title] || s.title) + '\n' + clock(seconds(s.start)) + '–' + clock(seconds(s.end));
       button.onclick = () => {
         select(i);
         play(seconds(s.start), $('loopSection').checked);
@@ -242,6 +246,7 @@
     $('songReport').textContent = '';
     selected = 0;
     seed = 0;
+    $('songConfig').open = true;
     $('songResult').hidden = true;
     $('generateSong').textContent = '전체 곡 생성';
     status(

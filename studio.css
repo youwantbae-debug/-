@@ -1,0 +1,629 @@
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden],
+:empty:is(p, small),
+body[data-panel='files'] #required,
+#files section:not(.loaded) > :is(details, .row),
+#rewritePanel:has(#clipResult[hidden]) #rewriteStop {
+  display: none;
+}
+:root {
+  color-scheme: dark;
+  --lime: #b9f274;
+  --muted: #a1a1aa;
+  --line: #303034;
+  --surface: #1b1b1e;
+  accent-color: var(--lime);
+}
+body {
+  margin: 0;
+  background: #101012;
+  color: #f5f5f6;
+  font:
+    15px/1.55 system-ui,
+    'Noto Sans CJK KR',
+    sans-serif;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.shell,
+main {
+  width: min(1120px, 90%);
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+.shell,
+nav,
+.row,
+h1,
+a,
+.playing,
+.transport,
+.progress,
+.master,
+.drop span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header .shell {
+  justify-content: space-between;
+}
+h1 {
+  font-size: 23px;
+  letter-spacing: -1px;
+  margin: 0;
+  font-weight: 750;
+}
+i {
+  display: inline-flex;
+}
+svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-icon='wave'] svg {
+  width: 32px;
+  height: 32px;
+  color: var(--lime);
+  stroke-width: 2.7;
+}
+nav {
+  gap: 32px;
+}
+a {
+  text-decoration: none;
+  color: var(--lime);
+}
+nav a {
+  gap: 8px;
+  padding: 26px 0;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+}
+nav [aria-current='page'] {
+  color: var(--lime);
+  border-color: currentColor;
+}
+main {
+  max-width: 970px;
+  padding: clamp(36px, 8vh, 90px) 0 156px;
+}
+h2 {
+  font-size: 32px;
+  letter-spacing: -0.055em;
+  margin: 0 0 24px;
+}
+h3 {
+  font-size: 19px;
+  margin: 0 0 14px;
+}
+p,
+small,
+label {
+  color: var(--muted);
+}
+#library > p {
+  margin: -16px 0 34px;
+  font-size: 16px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+}
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  background: var(--surface);
+  border: 1px dashed #454549;
+  border-radius: 16px;
+  cursor: pointer;
+  padding: 24px;
+  min-height: 264px;
+  position: relative;
+  text-align: center;
+}
+.drop canvas {
+  width: 95%;
+  height: 78px;
+  margin-bottom: 10px;
+}
+.drop span {
+  color: #fafafa;
+  font-size: 17px;
+  justify-content: center;
+  max-width: 100%;
+}
+.drop svg {
+  color: var(--lime);
+  min-width: 21px;
+}
+.drop small {
+  font-size: 14px;
+}
+.drop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.drop:hover,
+.drop.over,
+.drop:focus-within {
+  border-color: var(--lime);
+}
+.loaded .drop {
+  border: 0;
+  min-height: 156px;
+}
+.loaded .drop canvas {
+  display: none;
+}
+#next {
+  margin-top: 26px;
+  display: flex;
+  justify-content: end;
+}
+main > small {
+  display: block;
+  margin-top: 54px;
+  color: #87878e;
+  font-size: 12px;
+}
+main > small a {
+  display: inline;
+  color: inherit;
+  text-decoration: underline;
+}
+.row {
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+button,
+input,
+select,
+.primary {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  letter-spacing: inherit;
+}
+button,
+select,
+input:not([type='checkbox'], [type='range'], [type='file']),
+.primary {
+  border: 0;
+  background: #26262a;
+  color: #eee;
+  padding: 10px 15px;
+  min-height: 44px;
+  border-radius: 9px;
+}
+button,
+select,
+summary,
+input[type='range'] {
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+summary:hover,
+nav a:hover {
+  color: var(--lime);
+}
+.primary,
+button[aria-pressed='true'],
+.primary:hover:not(:disabled),
+button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--lime);
+  color: #142008;
+  font-weight: 650;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+input[type='number'] {
+  width: 95px;
+}
+input[type='range'] {
+  vertical-align: middle;
+  min-height: 28px;
+  margin: 0;
+}
+input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+}
+label input,
+label select {
+  margin-left: 6px;
+}
+output {
+  font-variant-numeric: tabular-nums;
+  color: #eee;
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  color: var(--muted);
+}
+details {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+summary {
+  padding: 16px 0;
+  list-style: none;
+  font-weight: 550;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:after {
+  content: '＋';
+  float: right;
+  color: var(--muted);
+}
+details[open] > summary:after {
+  content: '−';
+}
+.tracks details {
+  margin: 0;
+}
+article canvas,
+.seek {
+  display: block;
+  width: 100%;
+}
+article canvas {
+  height: 104px;
+  cursor: pointer;
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.bars button {
+  font-size: 12px;
+  padding: 6px;
+}
+.choice select {
+  width: 100%;
+  margin: 6px 0;
+}
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+}
+#balance,
+#songRatio {
+  width: min(240px, 45vw);
+}
+#songOptions > .row,
+#rewritePanel > .row {
+  gap: 18px;
+}
+#songResult,
+#clipResult {
+  margin-top: 32px;
+}
+#songTitle,
+#rewriteSummary {
+  font-size: 14px;
+}
+#timeline {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+}
+#timeline button {
+  flex-basis: 0;
+  white-space: pre-line;
+  font-size: 13px;
+  padding: 15px 4px;
+  border-top: solid #65656a;
+}
+#timeline [aria-current='true'] {
+  border-color: var(--lime);
+}
+#timeline button[aria-pressed='true'] {
+  border-color: var(--lime);
+}
+:is(#partRows, #songRows) .row {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) 54px auto auto minmax(135px, 1fr);
+  gap: 7px;
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+:is(#partRows, #songRows) label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: white;
+}
+:is(#partRows, #songRows) small {
+  grid-column: 1/-1;
+}
+footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #19191c;
+  border-top: 1px solid var(--line);
+  padding: 19px 0 calc(19px + env(safe-area-inset-bottom));
+  z-index: 5;
+}
+footer .shell {
+  gap: 28px;
+}
+.playing {
+  width: 22%;
+  font-weight: 600;
+}
+.playing span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.playing i {
+  background: #262629;
+  padding: 9px;
+  border-radius: 10px;
+}
+.playing svg {
+  width: 25px;
+  height: 25px;
+}
+.transport {
+  gap: 4px;
+}
+.transport button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.transport svg {
+  fill: currentColor;
+}
+#stopAll {
+  background: none;
+}
+.progress {
+  flex: 1;
+  color: #b5b5bf;
+  font: 12px monospace;
+}
+.progress input {
+  flex: 1;
+}
+.master input {
+  width: 107px;
+}
+#required {
+  margin-bottom: 20px;
+}
+#required:not([hidden]) ~ section.mix > :not(h2, .status, #songStatus) {
+  display: none;
+}
+#required:not([hidden]) ~ section.mix :is(.status, #songStatus) {
+  display: none;
+}
+@media (max-width: 820px) {
+  header .shell {
+    display: block;
+  }
+  h1 {
+    padding-top: 16px;
+    font-size: 20px;
+  }
+  nav {
+    justify-content: space-between;
+    gap: 0;
+  }
+  nav a {
+    padding: 16px 0;
+    font-size: 13px;
+  }
+  nav i {
+    display: none;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  main {
+    padding: 28px 0 175px;
+  }
+  h2 {
+    font-size: 25px;
+  }
+  h3 {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+  #library > p {
+    font-size: 14px;
+    margin-bottom: 20px;
+  }
+  .drop {
+    min-height: 150px;
+    padding: 16px;
+    gap: 6px;
+  }
+  .drop canvas {
+    height: 42px;
+    margin: 0;
+  }
+  .drop span {
+    font-size: 15px;
+  }
+  .loaded .drop {
+    min-height: 98px;
+  }
+  footer .shell {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 6px;
+  }
+  footer {
+    padding-top: 10px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .playing {
+    width: 100%;
+    font-size: 13px;
+  }
+  .playing i {
+    display: none;
+  }
+  .progress {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .master {
+    gap: 0;
+  }
+  .master input {
+    width: 64px;
+  }
+  .row {
+    gap: 7px;
+  }
+  button,
+  select {
+    font-size: 14px;
+  }
+  #timeline {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #timeline button {
+    font-size: 11px;
+  }
+  :is(#partRows, #songRows) .row {
+    grid-template-columns: 1fr auto auto;
+  }
+  :is(#partRows, #songRows) label {
+    grid-column: 1/3;
+  }
+  :is(#partRows, #songRows) select {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  :is(#partRows, #songRows) button {
+    padding: 7px;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+#songPanel:has(#songResult:not([hidden])),
+#rewritePanel:has(#clipResult:not([hidden])) {
+  margin-top: -16px;
+}
+#songResult h3,
+#clipName {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+#songResult h3 + p,
+#clipName + p {
+  margin-top: -9px;
+}
+#songResult:not([hidden]),
+#clipResult:not([hidden]) {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+}
+#songPanel:has(#songResult:not([hidden])) #songStatus {
+  font-size: 13px;
+}
+#rewritePanel:has(#clipResult:not([hidden])) #rewritePlay {
+  display: none;
+}
+#songResult details,
+#clipResult details {
+  margin-top: 0;
+}
+#songResult .row,
+#clipResult .row {
+  margin: 10px 0;
+}
+#rewritePanel #partMixer legend {
+  display: none;
+}
+#songPanel .row > label,
+#rewritePanel > .row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#songRoles label,
+#instruments label {
+  display: inline-block;
+  padding: 10px;
+}
+#songPanel:not(:has(#songResult:not([hidden]))) #songConfig,
+#rewritePanel:not(:has(#clipResult:not([hidden]))) #clipConfig {
+  border: 0;
+}
+#songPanel:has(#songResult[hidden]) #songConfig > summary,
+#rewritePanel:has(#clipResult[hidden]) #clipConfig > summary {
+  display: none;
+}
+#songPanel:has(#songResult:not([hidden])) #songConfig:not([open]),
+#rewritePanel:has(#clipResult:not([hidden])) #clipConfig:not([open]) {
+  border: 0;
+}
+#songConfig:not([open]) + .row {
+  margin: 0;
+}
+#songPanel:has(#songResult:not([hidden])) #generateSong {
+  background: #26262a;
+  color: var(--lime);
+}
+#clipConfig > .row {
+  gap: 14px;
+}
+#songName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#songResult:not([hidden]),
+#clipResult:not([hidden]) {
+  margin-top: 14px;
+}
+#songPanel:has(#songResult:not([hidden])) h2,
+#rewritePanel:has(#clipResult:not([hidden])) h2 {
+  margin-bottom: 0;
+}
