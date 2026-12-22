@@ -183,14 +183,26 @@
     el.onclick = fn;
     return el;
   }
-  const picks = {
-    'K-Pop': ['BTS', 'BLACKPINK', 'NewJeans'],
-    Pop: ['Adele', 'Bruno Mars', 'Taylor Swift'],
-    Rock: ['Queen', 'Coldplay', 'The Beatles'],
-    Jazz: ['Miles Davis', 'Bill Evans', 'Ella Fitzgerald'],
-    Classical: ['Yo-Yo Ma', 'Lang Lang', 'Hilary Hahn'],
-    Electronic: ['Daft Punk', 'Bonobo', 'ODESZA'],
-  };
+  const artistShortcuts = [
+    'BTS',
+    'Adele',
+    'Queen',
+    'Miles Davis',
+    'Yo-Yo Ma',
+    'Daft Punk',
+    'BLACKPINK',
+    'NewJeans',
+    'Bruno Mars',
+    'Taylor Swift',
+    'Coldplay',
+    'The Beatles',
+    'Bill Evans',
+    'Ella Fitzgerald',
+    'Lang Lang',
+    'Hilary Hahn',
+    'Bonobo',
+    'ODESZA',
+  ];
   const dialog = $('trackDetail'),
     selection = $('collection');
   const chosen = () => (selection.value.startsWith('list:') ? lists.get(selection.value.slice(5)) : null);
@@ -320,6 +332,8 @@
   }
   function display(next) {
     page = next;
+    $('genreBar').hidden = !page?.category;
+    $('genreTitle').textContent = page?.category || '';
     $('searchHome').hidden = !historyPages.length;
     $('welcome').hidden = !!page;
     $('resultsTools').hidden = !page;
@@ -366,14 +380,31 @@
       paint();
     };
   }
-  async function query(term, field = '', genre = '') {
+  async function fetchRows(term, field = '') {
+    const key = JSON.stringify([term, field]);
+    let entry = cache.get(key);
+    if (!entry || Date.now() - entry.time > 60000) {
+      const rows = await provider.search(term, field);
+      for (const t of rows) catalog.set(t.id, t);
+      entry = { ids: rows.map((t) => t.id), time: Date.now() };
+      cache.set(key, entry);
+      if (cache.size > 8) cache.delete(cache.keys().next().value);
+    }
+    return entry.ids.map((id) => catalog.get(id));
+  }
+  let nextClick = 0;
+  async function query(term, field = '', category = '', refresh = false) {
     if (searching || !term.trim()) return;
     term = term.trim();
-    const key = JSON.stringify([term, field]);
+    const key = category ? 'genre:' + category : JSON.stringify([term, field]);
+    if (refresh && Date.now() < nextClick) {
+      $('searchStatus').textContent = '잠시 후 다시 눌러 주세요.';
+      return;
+    }
     searching = true;
     const controls = [
       ...document.querySelectorAll(
-        '#searchForm button,#searchForm select,#resultsTools button,#resultsTools select,#welcome button',
+        '#moreGenre,#searchForm button,#searchForm select,#resultsTools button,#resultsTools select,#welcome button',
       ),
     ];
     controls.forEach((el) => (el.disabled = true));
@@ -382,26 +413,35 @@
     $('searchField').value = field;
     $('searchStatus').textContent = 'iTunes에서 검색 중…';
     try {
-      let entry = cache.get(key);
-      if (!entry || Date.now() - entry.time > 60000) {
-        const rows = await provider.search(term, field);
-        for (const t of rows) catalog.set(t.id, t);
-        entry = { ids: rows.map((t) => t.id), time: Date.now() };
-        cache.set(key, entry);
-        if (cache.size > 8) cache.delete(cache.keys().next().value);
+      let ids,
+        hint = '';
+      if (category) {
+        const last = genreExplorer.last(category);
+        if (last && !refresh) ids = last;
+        else {
+          const result = await genreExplorer.next(category, fetchRows);
+          ids = result.ids;
+          if (!ids.length) {
+            hint = result.exhausted
+              ? '현재 확인할 수 있는 새 곡이 없습니다. 잠시 후 다시 시도하세요.'
+              : '이번 검색에서 장르가 일치하는 새 곡을 찾지 못했습니다.';
+            if (refresh) {
+              $('searchStatus').textContent = hint + (page.ids.length ? ' 이전 결과를 유지합니다.' : '');
+              return;
+            }
+          } else if (ids.length < 5) hint = '장르와 아티스트 조건에 맞는 곡이 적습니다.';
+        }
+      } else {
+        ids = (await fetchRows(term, field)).map((t) => t.id);
+        searches = [[term, field], ...searches.filter(([t, f]) => term !== t || field !== f)].slice(0, 8);
+        persist();
       }
       if (page && page.key !== key) historyPages.push(page);
       if (historyPages.length > 6) historyPages.shift();
-      const ids = entry.ids;
-      const match = ids
-        .map((id) => catalog.get(id).genre)
-        .find((g) => g.toLowerCase() === genre.toLowerCase());
-      searches = [[term, field], ...searches.filter(([t, f]) => term !== t || field !== f)].slice(0, 8);
-      persist();
-      display({ ids, key, term, field, genre: match || '', artist: '', sort: '' });
-      if (genre && !match)
-        $('searchStatus').textContent = genre + ' 일치 결과가 없어 ' + term + ' 검색 결과를 표시합니다.';
+      display({ ids, key, term, field, category, genre: '', artist: '', sort: '' });
+      if (hint) $('searchStatus').textContent = (ids.length ? ids.length + '곡 · ' : '') + hint;
       const keep = new Set([
+        ...genreExplorer.retained(),
         ...views,
         ...saved,
         ...notes.keys(),
@@ -417,6 +457,7 @@
       controls.forEach((el) => (el.disabled = false));
       $('term').readOnly = false;
       searching = false;
+      if (category) nextClick = Date.now() + 750;
     }
   }
   $('searchForm').onsubmit = (e) => {
@@ -455,16 +496,12 @@
     home();
   };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  for (const [genre, artists] of Object.entries(picks)) {
-    const button = action(genre, () => query(pick(artists), 'artistTerm', genre));
-    button.title = artists.join(', ') + ' 중 한 명의 곡 탐색';
-    $('genres').append(button);
-  }
-  $('genres').after(
-    node('small', 'genreHint', '장르마다 아티스트 한 명을 골라 실제 검색 결과의 장르로 필터링합니다.'),
-  );
+  for (const label of genreExplorer.labels) $('genres').append(action(label, () => query(label, '', label)));
+  $('moreGenre').onclick = () => {
+    if (page?.category) query(page.category, '', page.category, true);
+  };
   $('surprise').onclick = () => {
-    const names = Object.values(picks).flat(),
+    const names = artistShortcuts,
       fresh = names.filter((a) => !searches.some(([t]) => t === a));
     query(pick(fresh.length ? fresh : names), 'artistTerm');
   };
@@ -475,7 +512,7 @@
     $('recentRows').replaceChildren(...views.map((id) => render(id)));
     const artists = new Set([
       ...views.map((id) => catalog.get(id)?.artist).filter(Boolean),
-      ...Object.values(picks).map((a) => a[0]),
+      ...artistShortcuts,
     ]);
     $('artists').replaceChildren(
       ...[...artists].slice(0, 6).map((name) => action(name, () => query(name, 'artistTerm'))),

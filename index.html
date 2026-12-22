@@ -25,6 +25,7 @@
       <input id="term" type="search" aria-label="음악 검색" placeholder="곡명, 아티스트, 앨범명" maxlength="150" required>
       <button class="primary" aria-label="검색"><i data-icon="search"></i>검색</button>
     </form>
+    <div id="genreBar" class="pageTop" hidden><h3 id="genreTitle"></h3><button id="moreGenre" class="primary">새로운 음악</button></div>
     <div class="tools" id="resultsTools" hidden>
       <button id="searchHome" hidden>탐색 홈</button><button id="previousSearch">← 이전</button>
       <select id="byGenre" aria-label="장르 필터"></select><select id="byArtist" aria-label="아티스트 필터"></select>
@@ -1440,6 +1441,7 @@ $('rewriteSave').onclick = () => {
 <script src="./song.js"></script>
 <script src="./studio.js"></script>
 <script src="./itunes.js?v=us1"></script>
+<script src="./genres.js"></script>
 <script src="./discover.js"></script>
 <script src="./projects.js"></script>
 </html>

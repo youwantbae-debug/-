@@ -268,3 +268,14 @@ body:has(dialog[open]) {
     font-size: 14px;
   }
 }
+#genreBar {
+  margin-top: 20px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#genreBar button {
+  min-height: 44px;
+}
+#genreBar[hidden] {
+  display: none;
+}
