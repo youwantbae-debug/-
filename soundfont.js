@@ -60,6 +60,7 @@ function readSoundFont(bytes, context) {
   function play(note, time, destination, fallback=false) {
     const regions = presets.get((note.channel===9?128*128:0)+(note.program??0)) || [];
     const sources = [];
+    const guitar = note.arranged && note.channel !== 9 && note.program >= 24 && note.program <= 30;
     for (const z of regions) {
       const range = z[43] ?? 0x7f00;
       const velocityRange = z[44] ?? 0x7f00;
@@ -71,36 +72,57 @@ function readSoundFont(bytes, context) {
         (z[51] || 0) * 100 + (z[52] || 0) + s.correction;
       src.playbackRate.value = 2 ** (cents / 1200);
       if (z[54] & 1) {
-        src.loop = true;
         src.loopStart = (s.loopStart + (z[2] || 0)) / s.rate;
         src.loopEnd = (s.loopEnd + (z[3] || 0)) / s.rate;
+        src.loop = src.loopStart >= 0 && src.loopEnd > src.loopStart && src.loopEnd <= s.buffer.duration;
       }
       const gain = context.createGain(), pan = context.createStereoPanner();
       pan.pan.value = Math.max(-1, Math.min(1, (z[17] || 0) / 500));
-      src.connect(gain).connect(pan).connect(destination);
+      // TimGM guitar loops repeat only a few milliseconds of the waveform.
+      // Follow the SF2 modulation envelope with a gentle floor to retain pick detail.
+      const filter = guitar && z[8] !== undefined ? context.createBiquadFilter() : null;
+      if (filter) {
+        filter.type = 'lowpass';
+        filter.Q.value = -3;
+        const hz = level => Math.min(context.sampleRate*.45, Math.max(2900,
+          8.176 * 2 ** ((z[8] + (z[11] || 0)*level)/1200)));
+        const start = time + 2 ** ((z[27] ?? -12000)/1200);
+        filter.frequency.setValueAtTime(hz(1),time);
+        filter.frequency.setValueAtTime(hz(1),start);
+        filter.frequency.exponentialRampToValueAtTime(hz(1-(z[29]||0)/1000),
+          start + 2 ** ((z[28] ?? -12000)/1200));
+        src.connect(filter).connect(gain);
+      } else src.connect(gain);
+      gain.connect(pan).connect(destination);
       const trim = note.arranged ? Math.max(.55, Math.min(2, .13 / (s.rms || .13))) : 1;
       const peak = trim * Math.max(.00001, .65 * (note.velocity / 127) ** 1.6 * 10 ** (-(z[48] || 0) / 200));
       const attack = Math.max(note.arranged ? .004 : 0, 2 ** ((z[34] ?? -12000) / 1200));
       const hold = 2 ** ((z[35] ?? -12000) / 1200);
       const decay = 2 ** ((z[36] ?? -12000) / 1200);
       const sustain = peak * 10 ** (-(z[37] || 0) / 200);
-      const release = Math.max(.015, Math.min(3, 2 ** ((z[38] ?? -12000) / 1200)));
+      const release = Math.max(.015, Math.min(guitar ? (note.stroke==='cut' ? .045 : .16) : 3, 2 ** ((z[38] ?? -12000) / 1200)));
       const d = note.duration;
       gain.gain.setValueAtTime(0, time);
       gain.gain.linearRampToValueAtTime(peak * Math.min(1, d / attack), time + Math.min(d, attack));
       if (d > attack) gain.gain.setValueAtTime(peak, time + Math.min(d, attack + hold));
       if (d > attack + hold) {
         const fraction = Math.min(1, (d - attack - hold) / decay);
-        gain.gain.linearRampToValueAtTime(peak + (sustain - peak) * fraction, time + attack + hold + decay * fraction);
+        if (guitar) {
+          // SF2 volume decay is a rate in dB, not linear amplitude interpolation.
+          const elapsed = d - attack - hold;
+          const db = Math.min((z[37] || 0)/10, 100*fraction);
+          const tail = note.program >= 29 ? 1.6 : note.program === 28 ? 16 : 4;
+          gain.gain.exponentialRampToValueAtTime(peak * 10 ** (-Math.max(db,tail*elapsed)/20), time+d);
+        } else gain.gain.linearRampToValueAtTime(peak + (sustain - peak) * fraction, time + attack + hold + decay * fraction);
       }
       gain.gain.setTargetAtTime(0, time + d, release / 5);
-      src.onended = () => { src.disconnect(); gain.disconnect(); pan.disconnect(); };
+      src.onended = () => { src.disconnect(); filter?.disconnect(); gain.disconnect(); pan.disconnect(); };
       src.start(time);
       src.stop(time + d + release);
       sources.push(src);
     }
     if (!sources.length && !fallback) {
-      const program = ({bass:33,guitar:25,pad:48,counter:11,melody:73})[note.role] ?? 0;
+      const program = ({bass:33,guitar:note.program===25?24:25,pad:48,counter:11,melody:73})[note.role] ?? 0;
       return play({...note,program,velocity:Math.max(1,Math.round(note.velocity*.72))},time,destination,true);
     }
     return sources;

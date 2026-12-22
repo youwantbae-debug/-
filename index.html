@@ -146,6 +146,7 @@
   <label class="master"><i data-icon="volume"></i><input id="mixVolume" aria-label="전체 음량" type="range" min="0" max="100" value="100"></label>
 </div></footer>
 <script src="./musical-profile.js"></script>
+<script src="./ensemble.js"></script>
 <script src="./arrange.js"></script>
 <script src="./auto-bass.js"></script>
 <script src="./soundfont.js"></script>
@@ -309,7 +310,7 @@ function connectMaster(context,gain){
 }
 function connectPart(context,node,role,output){
   const pan = context.createStereoPanner();
-  pan.pan.value = ({counter:.26,keys:-.32,guitar:-.24,pad:.38})[role] || 0;
+  pan.pan.value = ({counter:.26,keys:-.29,guitar:.31,pad:-.14})[role] || 0;
   node.connect(pan).connect(output);
 }
 let transport=null;
@@ -431,7 +432,7 @@ const mix = makePlayer($('mixVolume'), time => {
   $('mixStatus').textContent = error ? error.message : '합쳐 듣기 완료';
 });
 const partNames = {melody:'메인 멜로디', counter:'보조 멜로디', keys:'건반', guitar:'기타', pad:'배경 화음', bass:'베이스', drums:'드럼'};
-const instruments = {6:'하프시코드',26:'재즈 기타',27:'클린 기타',28:'뮤트 기타',34:'피크 베이스',35:'프렛리스 베이스',36:'슬랩 베이스',38:'신스 베이스 1',39:'신스 베이스 2',42:'첼로',49:'슬로 스트링',50:'신스 스트링',80:'사각파 리드',81:'톱니파 리드',92:'보우 패드',0:'피아노',4:'전자 피아노',11:'비브라폰',16:'오르간',24:'클래식 기타',25:'통기타',29:'일렉 기타',32:'어쿠스틱 베이스',33:'핑거 베이스',40:'바이올린',48:'스트링',56:'트럼펫',62:'신스 브라스',64:'소프라노 색소폰',65:'알토 색소폰',68:'오보에',71:'클라리넷',73:'플루트',89:'웜 패드'};
+const instruments = {6:'하프시코드',26:'재즈 기타',27:'클린 기타',28:'뮤트 기타',34:'피크 베이스',35:'프렛리스 베이스',36:'슬랩 베이스',38:'신스 베이스 1',39:'신스 베이스 2',42:'첼로',49:'슬로 스트링',50:'신스 스트링',80:'사각파 리드',81:'톱니파 리드',92:'보우 패드',0:'피아노',4:'전자 피아노',11:'비브라폰',16:'오르간',24:'클래식 기타',25:'통기타',29:'오버드라이브 기타',30:'디스토션 기타',32:'어쿠스틱 베이스',33:'핑거 베이스',40:'바이올린',48:'스트링',56:'트럼펫',62:'신스 브라스',64:'소프라노 색소폰',65:'알토 색소폰',68:'오보에',71:'클라리넷',73:'플루트',89:'웜 패드'};
 for (const [role, name] of Object.entries(partNames)) {
   const label = document.createElement('label');
   label.innerHTML = '<input type="checkbox" checked id="use-' + role + '"> ' + name;

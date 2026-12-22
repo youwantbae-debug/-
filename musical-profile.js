@@ -214,8 +214,9 @@ const musicalProfile = (() => {
       [25, 0.48 + p.guitar * 0.25],
       [26, 0.3 + jazz * 0.45],
       [27, 0.3 + drive * 0.36],
-      [28, 0.2 + p.sync],
+      [28, 0.1 + p.sync * 0.72 + (p.hold < 0.4 ? 0.16 : 0)],
       [29, style === '록' ? 1 : 0.12 + p.electric],
+      [30, 0.08 + p.electric * 0.7 + (style === '록' ? 0.45 : 0)],
     ]);
     choose('counter', [
       ...winds,

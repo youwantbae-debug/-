@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./musical-profile.js', './arrange.js');
+importScripts('./musical-profile.js', './ensemble.js', './arrange.js');
 const { channels, analyzeTracks, compose, harmony, scales, triadsFor, chordName, nearest, clamp, mean } =
   arrangementEngine;
 const progress = (message) => postMessage({ message });
@@ -505,6 +505,7 @@ function generate(files, opt, v, previous, target) {
     {
       ...opt,
       instrumentVersion,
+      edit: previous ? plan.sections[target] : null,
       song: plan.song,
       chords: plan.chords,
       finish: (notes, chords, programs) => connect(notes, plan, opt, previous, target, programs),

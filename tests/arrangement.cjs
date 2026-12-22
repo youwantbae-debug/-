@@ -67,10 +67,17 @@ function run(inputs, seed = 0, change = 0.6, prior = null, bass = 'auto') {
   };
   context.self.onmessage({ data: structuredClone({ inputs, seed, options, prior }) });
   assert.ok(result?.notes.length && Number.isFinite(result.score));
+  const stringsFree = Array(6).fill(0);
   let end = 0;
   for (const n of result.notes) {
     assert.ok(n.beats > 0 && n.key >= 0 && n.key <= 127 && n.program >= 0 && n.program <= 127);
     assert.equal(n.channel === 9, n.role === 'drums');
+    if (n.role === 'guitar') {
+      assert.equal(n.key, [40, 45, 50, 55, 59, 64][n.string] + n.fret);
+      assert.ok(n.fret >= 0 && n.fret <= 12 && n.beat >= stringsFree[n.string] - 1e-6);
+      stringsFree[n.string] = n.beat + n.beats;
+      assert.ok(result.chords[Math.floor(n.beat / 4)].includes(n.key % 12));
+    }
     if (n.role === 'bass') {
       assert.ok(n.key >= 28 && n.key <= 46 && n.beat >= end - 1e-6 && bass !== 'off');
       end = n.beat + n.beats;
@@ -111,3 +118,69 @@ for (const meter of ['3/4', '6/8']) {
   assert.equal(song.bpm, 100);
 }
 console.log('Arrangement checks passed. Counter programs:', [...counters]);
+
+// Check major, minor, suspended, seventh and power grips in all keys.
+const ensemble = vm.runInContext('ensemble', context);
+for (let root = 0; root < 12; root++) {
+  for (const degrees of [
+    [0, 4, 7],
+    [0, 3, 7],
+    [0, 5, 7],
+    [0, 4, 7, 10],
+    [0, 4, 7, 11],
+    [0, 7],
+  ]) {
+    const tones = degrees.map((d) => (root + d) % 12);
+    const shapes = ensemble.shapes(tones);
+    assert.ok(shapes.some((hand) => tones.every((k) => hand.some((pos) => pos.key % 12 === k))));
+    for (const hand of shapes) {
+      const stopped = hand.map((p) => p.fret).filter(Boolean);
+      assert.ok(stopped.length <= 4 && Math.max(...stopped) - Math.min(...stopped) <= 3);
+      assert.equal(new Set(hand.map((n) => n.key)).size, hand.length);
+      assert.ok(hand.every((p, i) => p.string === hand[0].string + i));
+    }
+  }
+}
+function stroke(program, bpm) {
+  const events = [0, 0.5, 1].map((beat) => ({
+    beat,
+    beats: 0.45,
+    role: 'guitar',
+    channel: 4,
+    velocity: 86,
+    program,
+  }));
+  return ensemble.balance(events, [[0, 4, 7]], {
+    bpm,
+    seed: 0,
+    factor: 1,
+    d: { drive: 0.5, sync: 0.1 },
+    energies: [1],
+  }).notes;
+}
+for (const bpm of [60, 160]) {
+  const hits = stroke(25, bpm);
+  const down = hits.filter((n) => n.beat < 0.5),
+    up = hits.filter((n) => n.beat >= 0.5 && n.beat < 1);
+  assert.ok(down.length >= 3 && up.length >= 2);
+  assert.ok(down[1].string > down[0].string && up[1].string < up[0].string);
+  assert.ok(Math.abs((down[1].beat * 60) / bpm - 0.016) < 0.001);
+  assert.ok(up[0].velocity < down[0].velocity);
+}
+assert.ok(stroke(24, 100).some((n) => n.stroke === 'finger'));
+assert.ok(stroke(28, 100).every((n) => n.beats < 0.2));
+assert.ok(stroke(30, 100).every((n) => [0, 7].includes(n.key % 12)));
+const harmony = ensemble.balance(
+  [
+    { role: 'melody', key: 60, beat: 0, beats: 2, channel: 0 },
+    { role: 'counter', key: 61, beat: 0, beats: 1, channel: 1 },
+    { role: 'keys', key: 60, beat: 0, beats: 2, channel: 3 },
+    { role: 'bass', key: 45, beat: 0, beats: 1, channel: 2 },
+    { role: 'keys', key: 49, beat: 0, beats: 1, channel: 3 },
+  ],
+  [[0, 4, 7]],
+  { energies: [1] },
+).notes;
+assert.ok(!harmony.some((n) => n.role === 'counter'));
+assert.ok(harmony.filter((n) => n.role === 'keys').every((n) => n.key !== 60 && n.key > 49));
+console.log('Guitar and ensemble checks passed.');
