@@ -104,6 +104,22 @@
     <h2>파일 관리</h2>
     <p>함께 사용할 MIDI 파일 두 개를 불러오세요.</p>
     <div class="grid" id="files"></div>
+    <details id="partners"><summary>재작곡용 음악 추천</summary>
+    <p>AcousticBrainz 소규모 샘플 · MIDI 정밀 분석 전의 예상치입니다.</p>
+    <div class="row"><label>기준 MIDI <input type="file" id="partnerFile" accept=".mid,.midi"></label><button id="partnerMidi">MIDI 분석 · 미선택 시 파일 1</button></div>
+    <div class="row"><input id="partnerQuery" placeholder="곡명 또는 아티스트" aria-label="기준 음악 검색"><button id="partnerSearch">iTunes 검색</button></div>
+    <div id="partnerHits"></div><p id="partnerRef"></p>
+    <div class="row"><label>목적 <select id="partnerPurpose"></select></label><button class="primary" id="partnerRun" disabled>어울리는 음악 추천</button></div>
+    <details><summary>추천 조건</summary><div class="row">
+    <label><input type="checkbox" id="partnerExclude"> 동일 아티스트 제외</label>
+    <label>장르 <select id="partnerGenre"><option value="">전체</option></select></label>
+    <label>최소 BPM <input type="number" id="partnerMin" min="30" max="300"></label>
+    <label>최대 BPM <input type="number" id="partnerMax" min="30" max="300"></label>
+    <select aria-label="정렬" id="partnerOrder"><option>예상 적합도순</option><option>분석 신뢰도순</option></select></div></details>
+    <p role="status" id="partnerStatus"></p><div id="partnerRows"></div>
+    <div class="row"><button hidden id="partnerFresh">새로운 음악 추천</button><button hidden id="partnerMore">더 보기</button></div>
+    <p id="partnerCompare"></p>
+    </details>
     <details id="compat"><summary>재작곡 궁합 분석</summary>
       <p>파일 1과 파일 2를 비교하거나, 아래에서 분석할 MIDI를 따로 선택하세요. 파일은 이 기기에서만 처리합니다.</p>
       <div class="row">
@@ -1348,5 +1364,8 @@ $('rewriteSave').onclick = () => {
 <script src="./discover.js"></script>
 <script src="./moods.js"></script>
 <script src="./projects.js"></script>
+<script src="./compatibility-core.js"></script>
+<script src="./external-profile.js"></script>
+<script src="./partners.js"></script>
 <script src="./compatibility.js"></script>
 </html>

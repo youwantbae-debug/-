@@ -635,3 +635,9 @@ footer .shell {
 #compat article { padding:20px 0; border-top:1px solid #383838; }
 #compat article p { white-space:pre-line; line-height:1.6; }
 #compat details { margin-top:14px; }
+#partners {margin:22px 0;overflow-wrap:anywhere}
+#partners .row {display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+#partners input,#partners label {min-width:0;max-width:100%}
+#partners input[type=number]{width:85px}
+#partners article {border-top:1px solid #383838;padding:18px 0}
+#partners button {white-space:normal}

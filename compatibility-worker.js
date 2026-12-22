@@ -1,5 +1,6 @@
 'use strict';
 importScripts(
+  './external-profile.js',
   './midi-reader.js',
   './meter-grid.js',
   './musical-profile.js',
@@ -157,6 +158,8 @@ async function read(file, i, size) {
 }
 self.onmessage = async ({ data: { base, candidates, size, purpose } }) => {
   try {
+    if (!candidates)
+      return postMessage({ profile: externalProfiles.midi(await read(base, 0, size), base.name) });
     const A = await read(base, 0, size),
       results = [],
       errors = [];
