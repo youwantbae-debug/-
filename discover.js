@@ -37,94 +37,6 @@
     icon(el, symbol);
     return el;
   }
-  // Streams only on an explicit click. No media is handed to Web Audio, stored,
-  // queued for the next song or sent into the composition pipeline.
-  let current;
-  function stopPreview() {
-    if (!current) return;
-    const { audio, control, status, title } = current;
-    current = null;
-    audio.onended =
-      audio.onerror =
-      audio.ontimeupdate =
-      audio.onloadedmetadata =
-      audio.onplaying =
-      audio.onpause =
-        null;
-    audio.pause();
-    audio.removeAttribute('src');
-    audio.load();
-    status.hidden = true;
-    icon(control, 'play');
-    control.setAttribute('aria-label', (control.title = title + ' 미리 듣기'));
-  }
-  window.addEventListener('midistart', stopPreview);
-  window.addEventListener('pagehide', stopPreview);
-  let volume = 0.65;
-  function player(row, track, control) {
-    const status = node('div', 'previewLine');
-    const timeline = node('progress', 'previewProgress');
-    timeline.setAttribute('aria-label', '미리 듣기 진행률');
-    const clock = node('span', '', '연결 중…');
-    const level = node('input', 'previewLevel');
-    Object.assign(level, { type: 'range', min: 0, max: 1, step: 0.01, value: volume });
-    level.setAttribute('aria-label', '미리 듣기 음량');
-    status.append(node('span', 'previewLabel', '미리 듣기'), timeline, clock, level);
-    status.hidden = true;
-    row.append(status);
-    control.onclick = async () => {
-      if (current?.control !== control) {
-        stopPreview();
-        stopAll();
-        const audio = new Audio();
-        audio.preload = 'none';
-        audio.controls = false;
-        audio.disableRemotePlayback = true;
-        audio.src = track.preview;
-        current = { audio, control, status, title: track.title };
-        status.hidden = false;
-        clock.textContent = '연결 중…';
-        timeline.removeAttribute('value');
-        audio.volume = level.value = volume;
-        level.oninput = () => (audio.volume = volume = +level.value);
-        audio.ontimeupdate = audio.onloadedmetadata = () => {
-          if (audio !== current?.audio || !Number.isFinite(audio.duration)) return;
-          timeline.max = audio.duration;
-          timeline.value = audio.currentTime;
-          clock.textContent = formatTime(audio.currentTime) + ' / ' + formatTime(audio.duration);
-        };
-        audio.onended = () => {
-          if (current?.audio === audio) stopPreview();
-        };
-        audio.onerror = () => {
-          if (current?.audio === audio) failed();
-        };
-        audio.onpause = audio.onplaying = () => {
-          if (current?.audio !== audio) return;
-          icon(control, audio.paused ? 'play' : 'pause');
-          control.setAttribute(
-            'aria-label',
-            (control.title = track.title + (audio.paused ? ' 미리 듣기' : ' 일시정지')),
-          );
-        };
-      }
-      const { audio } = current;
-      if (!audio.paused) {
-        audio.pause();
-        return;
-      }
-      try {
-        await audio.play();
-      } catch {
-        if (current?.audio === audio && audio.paused) failed();
-      }
-    };
-    function failed() {
-      stopPreview();
-      notice('미리 듣기를 재생할 수 없습니다. 공식 링크에서 확인하세요.');
-    }
-  }
-
   function updateHearts() {
     for (const heart of document.querySelectorAll('[data-favorite]')) {
       const active = saved.has(heart.dataset.favorite);
@@ -172,10 +84,8 @@
       if (inLibrary) showLibrary();
     };
     const promo = node('div', 'promo');
-    const control = button(title + ' 미리 듣기', 'play');
-    row.append(cover, description, control, heart, promo);
-    control.disabled = true;
-    const availability = node('small', '', '미리 듣기 없음');
+    row.append(cover, description, heart, promo);
+    const availability = node('small', '', track?.hasPreview ? '스토어에서 확인' : '미리 듣기 미지원');
     promo.append(availability);
     if (track?.link) {
       const link = node('a', 'storeLink');
@@ -191,7 +101,7 @@
         if (badges.length) badge.src = badges.shift();
         else {
           link.textContent = '공식 스토어 ↗';
-          availability.textContent = '배지 연결 실패';
+          if (track.hasPreview) availability.textContent = 'iTunes';
         }
       };
       badge.onload = () => {
@@ -204,15 +114,8 @@
           cover.append(art);
           art.onerror = () => art.remove();
         }
-        if (track.preview) {
-          control.disabled = false;
-          availability.textContent = 'Provided courtesy of iTunes';
-        }
+        if (track.hasPreview) availability.textContent = 'Provided courtesy of iTunes';
       };
-      if (track.preview) {
-        availability.textContent = '배지 확인 중…';
-        player(row, track, control);
-      }
       badge.src = badges.shift();
       link.append(badge);
       promo.prepend(link);
@@ -245,7 +148,6 @@
       return;
     }
     if (searching || lastSearch === key) return;
-    stopPreview();
     searching = true;
     $('searchForm').querySelector('button').disabled = true;
     $('term').readOnly = true;
@@ -274,7 +176,6 @@
     }
   };
   function showLibrary() {
-    if (current && $('savedRows').contains(current.control)) stopPreview();
     const query = $('filterSaved').value.trim().toLowerCase();
     const ids = [...saved.keys()].reverse().filter((id) => {
       const t = catalog.get(id);
@@ -315,7 +216,6 @@
   }
   $('filterSaved').oninput = showLibrary;
   window.addEventListener('spacechange', ({ detail }) => {
-    stopPreview();
     if (detail === 'favorites') restore();
   });
   if (document.body.dataset.space === 'favorites') restore();

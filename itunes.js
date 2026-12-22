@@ -86,7 +86,7 @@ const itunes = (() => {
   }
   function request(endpoint, params) {
     const url = new URL(endpoint, 'https://itunes.apple.com/');
-    url.search = new URLSearchParams({ country, ...params });
+    url.search = new URLSearchParams({ country, explicit: 'No', ...params });
     const key = url.href;
     if (pending.has(key)) return pending.get(key);
     const job = load(key)
@@ -117,7 +117,13 @@ const itunes = (() => {
   }
   const string = (value) => (typeof value === 'string' ? value.trim() : '');
   function normalize(row) {
-    if (row?.kind !== 'song' || !Number.isSafeInteger(row.trackId) || row.trackId <= 0) return null;
+    if (
+      row?.kind !== 'song' ||
+      row.trackExplicitness === 'explicit' ||
+      !Number.isSafeInteger(row.trackId) ||
+      row.trackId <= 0
+    )
+      return null;
     const link = https(row.trackViewUrl, ['itunes.apple.com', 'music.apple.com']);
     const date = string(row.releaseDate);
     return {
@@ -131,7 +137,7 @@ const itunes = (() => {
       released: /^\d{4}-\d\d-\d\d/.test(date) ? date.slice(0, 10) : '',
       link,
       art: link ? https(row.artworkUrl100 || row.artworkUrl60, ['mzstatic.com']) : '',
-      preview: link ? https(row.previewUrl, ['itunes.apple.com', 'mzstatic.com', 'apple.com']) : '',
+      hasPreview: Boolean(https(row.previewUrl, ['itunes.apple.com', 'mzstatic.com', 'apple.com'])),
     };
   }
   return {
@@ -139,7 +145,7 @@ const itunes = (() => {
       return request('search', {
         media: 'music',
         entity: 'song',
-        limit: 25,
+        limit: 30,
         term,
         ...(attribute ? { attribute } : {}),
       });
