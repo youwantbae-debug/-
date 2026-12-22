@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../mood-tags.js';
 import '../mood-core.js';
-import worker from '../mood-worker/index.mjs';
+import worker, { MusicBrainzGate } from '../mood-worker/index.mjs';
 const { interpret, rank, match } = globalThis.moodCore;
 const cases = [
   ['낭만적인', ['낭만적인']],
   ['몽환적인', ['몽환적인']],
   ['웅장한', ['웅장한']],
+  ['쓸쓸한', ['쓸쓸한']],
+  ['잔잔한', ['잔잔한']],
+  ['신비로운', ['신비로운']],
+  ['낭만적이고 몽환적인', ['낭만적인', '몽환적인']],
   ['낭만적이고 쓸쓸한', ['낭만적인', '쓸쓸한']],
   ['몽환적이고 신비로운', ['몽환적인', '신비로운']],
   ['비 오는 밤에 듣기 좋은 음악', ['비 오는 날', '밤']],
@@ -16,7 +20,7 @@ const cases = [
 const fixture = (i) => ({
   artist: 'a' + i,
   title: 't' + i,
-  url: 'https://musicbrainz.org/recording/12345678-1234-1234-1234-123456789abc',
+  url: 'https://musicbrainz.org/recording/12345678-1234-1234-1234-' + String(i).padStart(12, '0'),
 });
 for (const [text, groups] of cases)
   test(text, () => {
@@ -75,7 +79,7 @@ test('worker origin, tag, credit and rate checks', async () => {
     globalThis.fetch = async (url, init) => {
       assert.equal(init.redirect, 'manual');
       const u = new URL(url);
-      assert.equal(u.origin + u.pathname, 'https://musicbrainz.org/ws/2/recording');
+      assert.equal(u.origin + u.pathname, 'https://musicbrainz.org/ws/2/recording/');
       assert.equal(u.searchParams.get('query'), 'tag:"calm"');
       assert.equal(u.searchParams.get('offset'), '0');
       const row = {
@@ -93,26 +97,49 @@ test('worker origin, tag, credit and rate checks', async () => {
       });
     };
     env.LIMITER.limit = async () => ({ success: true });
+    const storage = new Map();
+    const gate = new MusicBrainzGate({
+      storage: {
+        get: (k) => storage.get(k),
+        delete: (k) => storage.delete(k),
+        put: (k, v) =>
+          typeof k === 'object'
+            ? Object.entries(k).forEach(([name, value]) => storage.set(name, value))
+            : storage.set(k, v),
+      },
+    });
+    env.MUSICBRAINZ = { idFromName: () => 1, get: () => gate };
     const res = await call(q, undefined, env);
     assert.equal(res.status, 200);
     const rows = (await res.json()).lists[0].tracks;
     assert.equal(rows.length, 1);
     assert.equal(rows[0].artist, 'a & b');
+    assert.equal((await (await call(q, undefined, env)).json()).source, 'SPACING');
+    storage.clear();
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    assert.equal((await (await call(q, undefined, env)).json()).source, 'MUSICBRAINZ');
+    const blocked = await (await call(q, undefined, env)).json();
+    assert.equal(blocked.source, 'COOLDOWN');
+    assert.equal(blocked.previousStatus, 503);
+    assert.equal((await call(q, undefined, env)).status, 429);
   } finally {
     globalThis.fetch = original;
   }
 });
-test('iTunes fallback only displays verified metadata matches, without inventing tags', () => {
-  const rows = ['Dreamy', 'Dreamy', 'Unrelated', 'Dreamyland', 'Romantic'].map((title, i) => ({
-    title,
-    artist: 'a',
-    link: 'x',
-    album: i === 0 ? 'Romantic' : '',
-  }));
-  const found = moodCore.metadata(rows, ['몽환적인', '낭만적인'], new Set(), [], []);
-  assert.equal(found.length, 2);
-  assert.equal(found[0].full, true);
-  assert.equal(found[1].full, false);
-  assert.deepEqual(found[0].tags, []);
-  assert.equal(moodCore.metadata(rows, ['몽환적인'], new Set([found[0].id]), [], []).length, 0);
+test('negative intent and tagged recordings only', () => {
+  assert.deepEqual(moodCore.parse('잔잔하지만 너무 슬프지 않은 음악'), {
+    groups: ['잔잔한'],
+    excluded: ['쓸쓸한'],
+  });
+  const rows = rank(
+    [{ tag: 'calm', tracks: [fixture(1), { ...fixture(2), tags: ['sad'] }] }],
+    ['잔잔한'],
+    new Set(),
+    [],
+    [],
+    [],
+    ['쓸쓸한'],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rank([{ tag: 'dream pop', tracks: [fixture(1)] }], ['몽환적인']).length, 0);
 });

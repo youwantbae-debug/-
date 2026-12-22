@@ -5,7 +5,7 @@ globalThis.moodCore = (() => {
     /낭만|로맨|사랑/,
     /몽환|꿈속|꿈꾸|우주|space|dreamlike/,
     /잔잔|차분|조용|편안|quiet|soft|slow/,
-    /웅장|장엄|영화|majestic|movie/,
+    /웅장|장엄|majestic|movie/,
     /쓸쓸|외로|외롭|슬프|슬픈|혼자|lonely|alone/,
     /신나|신난|신남|신나는|exciting|high energy/,
     /신비|우주|space/,
@@ -43,75 +43,83 @@ globalThis.moodCore = (() => {
         patterns[i].test(s) || tags[key].some((t) => new RegExp('(^|[^a-z])' + t + '([^a-z]|$)').test(s)),
     );
   }
+  const supporting = new Set([
+    'love',
+    'dream pop',
+    'ambient',
+    'atmospheric',
+    'orchestral',
+    'symphonic',
+    'soundtrack',
+    'cinematic',
+    'dance',
+    'chillout',
+    'gothic',
+    'dark ambient',
+    'space ambient',
+  ]);
+  const synonyms = {
+    몽환적인: ['dream-like'],
+    잔잔한: ['relaxed', 'relax'],
+    쓸쓸한: ['melancholy', 'melancholic music', 'sadness'],
+    신비로운: ['mystical'],
+    평화로운: ['tranquil'],
+    아련한: ['nostalgia'],
+    밝은: ['joyful', 'happiness'],
+  };
+  const localTags = (group) => tags[group].concat(synonyms[group] || []);
+  function tiers(group) {
+    return localTags(group).filter((tag) => !supporting.has(tag));
+  }
+  function parse(text) {
+    const negative =
+      /(?:너무\s*)?([가-힣]+)지\s*않[가-힣]*|\b(?:not|without|no)\s+(?:too\s+)?([a-z]+(?: pop| rock)?)/gi;
+    const excluded = new Set();
+    const positive = text.replace(negative, (_, ko, en) => {
+      for (const group of interpret(ko || en)) excluded.add(group);
+      return ' ';
+    });
+    return { groups: interpret(positive).filter((group) => !excluded.has(group)), excluded: [...excluded] };
+  }
   const norm = (s) => s.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'").trim().replace(/\s+/g, ' ');
   const key = (t) => JSON.stringify([norm(t.artist), norm(t.title)]);
   function match(t, rows) {
     return rows.find((x) => x.link && key(x) === key(t));
   }
-  function rank(lists, groups, seen = new Set(), known = [], previous = [], past = []) {
+  const moods = Object.keys(tags).slice(0, 18);
+  function rank(lists, groups, seen = new Set(), known = [], previous = [], past = [], excluded = []) {
     const map = new Map(),
       index = new Map(known.filter((t) => t.link).map((t) => [key(t), t]));
     for (const { tag, tracks } of lists)
-      tracks.forEach((t, i) => {
-        if (!/^https:\/\/musicbrainz\.org\/recording\/[a-f0-9-]{36}$/i.test(t.url)) return;
-        const id = key(t);
+      tracks.forEach((t) => {
+        const fma = t.source === 'FMA' && /^\d+$/.test(t.fmaId) && t.tags?.includes(tag);
+        if (!fma && !/^https:\/\/musicbrainz\.org\/recording\/[a-f0-9-]{36}$/i.test(t.url)) return;
+        const id = fma ? 'fma:' + t.fmaId : t.url;
+        if (seen.has(key(t))) return;
         if (seen.has(id)) return;
         if (!map.has(id)) map.set(id, { ...t, id, tags: new Set(), strength: 0 });
         const item = map.get(id);
         if (!item.tags.has(tag)) {
           item.tags.add(tag);
-          item.strength += 1 / (1 + i / 30);
+          item.strength += Math.log1p(Math.max(0, Number(t.count) || 0));
         }
+        for (const actual of t.tags || []) if (typeof actual === 'string') item.tags.add(actual);
       });
     const pool = [];
     for (const item of map.values()) {
       item.tags = [...item.tags];
-      item.hits = groups.filter((g) => tags[g].some((t) => item.tags.includes(t)));
-      if (!item.hits.length) continue;
-      item.full = item.hits.length === groups.length;
-      item.apple = index.get(item.id);
+      item.hits = groups.filter((g) => localTags(g).some((t) => item.tags.includes(t)));
+      if (excluded.some((g) => localTags(g).some((tag) => item.tags.includes(tag)))) continue;
+      item.core = item.hits.filter((g) => tiers(g).some((tag) => item.tags.includes(tag))).length;
+      const moodsMatched = moods.filter((g) => tiers(g).some((tag) => item.tags.includes(tag)));
+      if (item.source === 'FMA' && moodsMatched.length >= 8) continue;
+      if (groups.some((g) => moods.includes(g)) && !moodsMatched.some((g) => groups.includes(g))) continue;
+      item.relevant = item.tags.filter((tag) => groups.some((g) => localTags(g).includes(tag)));
+      item.extraMoods = moodsMatched.filter((g) => !groups.includes(g)).length;
+      if (!item.core) continue;
+      item.full = item.core === groups.length;
+      item.apple = index.get(key(item));
       pool.push(item);
-    }
-    return select(pool, previous, past);
-  }
-  function metadata(rows, groups, seen, previous, past) {
-    const pool = [],
-      added = new Set(seen);
-    for (const apple of rows) {
-      if (!apple.link || !apple.artist || !apple.title) continue;
-      const id = key(apple);
-      if (added.has(id)) continue;
-      const evidence = [],
-        hits = [];
-      for (const g of groups) {
-        const words = [...tags[g], g];
-        for (const [label, value] of [
-          ['곡명', apple.title],
-          ['앨범', apple.album],
-          ['장르', apple.genre],
-        ]) {
-          if (!value) continue;
-          const field = ' ' + norm(value).replace(/[^\p{L}\p{N}]+/gu, ' ') + ' ';
-          const word = words.find((w) => field.includes(' ' + w + ' '));
-          if (!word) continue;
-          hits.push(g);
-          evidence.push(label + ' · ' + word);
-          break;
-        }
-      }
-      if (!hits.length) continue;
-      added.add(id);
-      pool.push({
-        id,
-        title: apple.title,
-        artist: apple.artist,
-        apple,
-        hits,
-        evidence,
-        tags: [],
-        strength: 0,
-        full: hits.length === groups.length,
-      });
     }
     return select(pool, previous, past);
   }
@@ -120,24 +128,28 @@ globalThis.moodCore = (() => {
       out = [];
     const recentSongs = new Set(past.map((t) => t.id)),
       recentArtists = new Set(past.map((t) => norm(t.artist)));
-    const attrs = (t) => [norm(t.artist), t.apple?.album, t.apple?.genre];
+    const attrs = (t) => [norm(t.artist), t.apple?.album || t.album, t.apple?.genre || t.genre];
     function record(t) {
       attrs(t).forEach((v, i) => {
         if (v) counts.set(i + v, (counts.get(i + v) || 0) + 1);
       });
     }
     previous.forEach(record);
+    const recordings = new Set(previous.map(key));
     while (pool.length && out.length < 30) {
       let best = -1,
         max = -Infinity;
       pool.forEach((t, i) => {
         const [artist, album, genre] = attrs(t).map((v, j) => counts.get(j + v) || 0);
-        if (artist >= 3) return;
+        if (artist >= 3 || recordings.has(key(t))) return;
         const score =
+          10000 * Number(t.full) +
+          500 * t.core +
           100 * t.hits.length -
           (recentSongs.has(t.id) ? 24 : 0) -
           (recentArtists.has(norm(t.artist)) ? 4 : 0) +
-          2 * t.tags.length +
+          2 * t.relevant.length -
+          2 * t.extraMoods +
           t.strength +
           Number(!!t.apple) -
           10 * artist -
@@ -151,9 +163,10 @@ globalThis.moodCore = (() => {
       if (best < 0) break;
       const t = pool.splice(best, 1)[0];
       record(t);
+      recordings.add(key(t));
       out.push(t);
     }
     return out;
   }
-  return { interpret, rank, key, match, metadata };
+  return { interpret, rank, key, match, parse, tiers, localTags };
 })();

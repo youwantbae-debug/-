@@ -386,7 +386,6 @@
     },
     updateHearts,
     reset: () => moodIds.clear(),
-    explore: (term) => fetchRows(term, '', 200),
     find: (term) => fetchRows(term, '', 30),
   };
   function pruneCatalog() {

@@ -13,6 +13,9 @@ const tracks = data.lists?.[0]?.tracks;
 const cors = response.headers.get('access-control-allow-origin');
 console.log({
   status: response.status,
+  source: data.source,
+  retryAfter: data.retryAfter,
+  previousStatus: data.previousStatus,
   error: data.error,
   upstreamStatus: data.upstreamStatus,
   exception: data.exception,
@@ -21,7 +24,7 @@ console.log({
   tag: data.lists?.[0]?.tag,
   count: tracks?.length,
 });
-if (!response.ok || cors !== origin || data.lists?.[0]?.tag !== 'ambient' || !tracks?.length)
-  {console.error('검사 실패 · 위 상태 정보와 함께 확인해 주세요.');process.exitCode=1;}
-else
-console.table(tracks.slice(0, 3).map(({ artist, title }) => ({ artist, title })));
+if (!response.ok || cors !== origin || data.lists?.[0]?.tag !== 'ambient' || !tracks?.length) {
+  console.error('검사 실패 · 위 상태 정보와 함께 확인해 주세요.');
+  process.exitCode = 1;
+} else console.table(tracks.slice(0, 3).map(({ artist, title }) => ({ artist, title })));

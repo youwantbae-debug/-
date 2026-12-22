@@ -16,7 +16,7 @@ node check.mjs
 
 check.mjs는 ambient 태그 한 개로 검색합니다. status 200, cors가 https://youwantbae-debug.github.io, count 1 이상이면 해당 태그가 확인된 곡을 최대 3개 출력합니다. received는 검색된 녹음 수, count는 반환된 태그로 검증한 수입니다. 주소창 직접 접근은 Origin이 없어 403이 발생할 수 있습니다. 429는 요청 제한 또는 일시적 과부하로 최소 1분 대기하세요. 502는 외부 API 오류입니다. 실제 곡이 없으면 다른 태그의 곡으로 채우지 않습니다.
 
-고정된 API의 GET /tags만 사용합니다. IP별 분당 24회, 동일 실행 인스턴스 내 외부 요청 간격 1.1초, 동시 동일 요청 병합을 적용합니다. 여러 인스턴스에 걸친 전역 요청 제한은 보장하지 않습니다. 트래픽이 커지면 공유 대기열이 필요합니다.
+고정된 GET /tags 요청을 받습니다. IP별 분당 24회 제한을 적용하고, 모든 요청을 동일한 Durable Object로 모읍니다. 객체는 MusicBrainz 요청 시작 간격을 최소 1.1초로 유지하고 다음 요청 가능 시간을 SQLite 저장소에 기록합니다. 동일 요청은 진행 중인 응답을 공유하고 다른 요청이 처리 중이면 429를 반환합니다. 이 버전을 처음 배포하면 Wrangler가 설정에 포함된 SQLite Durable Object 마이그레이션을 적용합니다.
 
 - https://musicbrainz.org/doc/MusicBrainz_API/Search
 - https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting

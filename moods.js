@@ -9,6 +9,8 @@
     history = [],
     sessions = new Map(),
     pending = new Set();
+  let negative = [],
+    activeNegative = [];
   let inferred = [],
     current = [],
     active = [],
@@ -49,6 +51,12 @@
             ? '선택한 조건 · ×로 제외'
             : '감성을 선택하거나 문장을 입력하세요.';
     $('moodSelection').replaceChildren(
+      ...negative.map((g) =>
+        button('제외 · ' + g + ' ×', () => {
+          negative = negative.filter((x) => x !== g);
+          update();
+        }),
+      ),
       ...groups.map((g) => button(g + ' · ' + tags[g].join(' / ') + ' ×', () => toggle(g))),
     );
     $('recommend').disabled = !!job || !groups.length || groups.length > 6;
@@ -65,7 +73,7 @@
   }
   for (const g of Object.keys(tags).slice(0, 18)) $('moodChoices').append(button(g, () => toggle(g)));
   $('moodText').oninput = () => {
-    inferred = core.interpret($('moodText').value);
+    ({ groups: inferred, excluded: negative } = core.parse($('moodText').value));
     excluded.clear();
     update();
   };
@@ -74,6 +82,7 @@
     choices.clear();
     excluded.clear();
     inferred = [];
+    negative = [];
     $('moodText').value = '';
     update();
     $('moodOutput').hidden = true;
@@ -155,7 +164,17 @@
       : request);
     t.apple = core.match(t, rows);
   }
+  const appleAttempts = new Map();
+  let appleQueue = Promise.resolve();
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      observer.unobserve(entry.target);
+      entry.target.querySelector('button')?.click();
+    }
+  });
   function paint() {
+    observer.disconnect();
     filters();
     const root = $('moodRows');
     root.replaceChildren();
@@ -170,15 +189,24 @@
       );
       for (const t of list) {
         const row = document.createElement('article');
-        if (t.apple) row.append(lib.render(t.apple));
+        if (t.apple || appleAttempts.get(t.id)) row.append(lib.render((t.apple ||= appleAttempts.get(t.id))));
         else {
           row.append(el('strong', t.title + ' · ' + t.artist));
           const b = button('iTunes에서 확인', async () => {
-            if (pending.has(t.id)) return;
+            if (pending.has(t.id) || appleAttempts.has(t.id)) return;
             pending.add(t.id);
             b.disabled = true;
             try {
-              await connect(t);
+              const request = appleQueue.then(async () => {
+                if (!$('moodPanel').hidden && current.includes(t) && b.isConnected) {
+                  await connect(t);
+                  appleAttempts.set(t.id, t.apple || null);
+                  if (appleAttempts.size > 300) appleAttempts.delete(appleAttempts.keys().next().value);
+                  await new Promise((resolve) => setTimeout(resolve, 4500));
+                }
+              });
+              appleQueue = request.catch(() => {});
+              await request;
               if (t.apple) {
                 paint();
                 $('moodStatus').textContent =
@@ -189,20 +217,24 @@
               b.disabled = false;
             } finally {
               pending.delete(t.id);
+              b.disabled = appleAttempts.has(t.id);
             }
           });
-          b.disabled = pending.has(t.id);
+          b.disabled = pending.has(t.id) || appleAttempts.has(t.id);
+          if (appleAttempts.has(t.id)) b.textContent = '동일한 곡을 확인하지 못했습니다.';
+          else observer.observe(row);
           row.append(el('p', 'Apple 곡 확인 후 즐겨찾기와 메모를 사용할 수 있어요.'), b);
         }
         const reason = el('p', t.hits.join(' · ') + ' — ');
-        if (t.evidence) reason.append('iTunes 키워드 추정 · ' + t.evidence.join(', '));
-        else {
-          const link = el('a', 'MusicBrainz 태그 ' + t.tags.join(', ') + ' ↗');
-          link.href = t.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          reason.append(link);
-        }
+        const fma = t.source === 'FMA';
+        const link = el('a', (fma ? 'FMA #' + t.fmaId + ' · 곡 검색' : 'MusicBrainz') + ' ↗');
+        reason.append('태그 ' + t.relevant.join(', ') + ' · ');
+        link.href = fma
+          ? 'https://freemusicarchive.org/search?quicksearch=' + encodeURIComponent(t.artist + ' ' + t.title)
+          : t.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        reason.append(link);
         row.append(reason);
         root.append(row);
       }
@@ -222,10 +254,13 @@
           choices.clear();
           excluded.clear();
           inferred = [];
+          negative = [];
           $('moodText').value = '';
           h.groups.forEach((g) => choices.add(g));
           update();
           active = h.groups;
+          activeNegative = negative = h.omit;
+          update();
           current = h.rows;
           resetFilters();
           $('moodOutput').hidden = false;
@@ -242,12 +277,40 @@
     sessions.clear();
     showHistory();
   };
+  let localIndex;
+  async function localLists(groups, signal) {
+    localIndex ??= fetch('./mood-data/index.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    const index = await localIndex;
+    if (index?.version !== 1 || !Array.isArray(index.tags)) return [];
+    const requested = [...new Set(groups.flatMap((g) => core.tiers(g)))].filter((t) =>
+      index.tags.includes(t),
+    );
+    return Promise.all(
+      requested.map(async (tag) => {
+        try {
+          const response = await fetch('./mood-data/' + encodeURIComponent(tag) + '.json', { signal });
+          const rows = response.ok ? await response.json() : [];
+          return {
+            tag,
+            tracks: rows.filter(
+              (row) => ['MusicBrainz', 'FMA'].includes(row.source) && row.license && row.tags?.includes(tag),
+            ),
+          };
+        } catch {
+          return { tag, tracks: [] };
+        }
+      }),
+    );
+  }
   let retryAfter = 0;
   async function run(kind) {
     if (job || Date.now() - last < 1100) return;
     const groups = kind === 'start' ? selected() : active;
     if (!groups.length || groups.length > 6) return;
-    const key = [...groups].sort().join('|');
+    const omit = kind === 'start' ? negative : activeNegative;
+    const key = JSON.stringify([[...groups].sort(), [...omit].sort()]);
     const state = sessions.get(key) || { turn: 0, seen: new Set(), lists: null };
     const append = kind === 'append',
       status = $(append ? 'moodBottom' : 'moodStatus');
@@ -262,14 +325,16 @@
     ];
     controls.forEach((b) => (b.disabled = true));
     update();
-    status.textContent = 'MusicBrainz 태그 목록을 비교하고 있어요…';
+    status.textContent = '등록된 곡별 태그를 비교하고 있어요…';
     try {
       const previous = append ? current : [];
       for (const t of previous) state.seen.add(t.id);
       const known = lib.known();
       const past = history.flatMap((h) => h.rows);
-      let lists = Date.now() - state.time < 60000 ? state.lists : null,
-        items = lists ? core.rank(lists, groups, state.seen, known, previous, past) : [];
+      const local = await localLists(groups, signal);
+      signal.throwIfAborted();
+      let lists = local.concat(state.lists || []),
+        items = lists ? core.rank(lists, groups, state.seen, known, previous, past, omit) : [];
       let warning = '';
       if (!items.length && state.turn < 10 && Date.now() >= retryAfter) {
         try {
@@ -279,7 +344,7 @@
           state.turn = batch.received < 100 ? 10 : state.turn + 1;
           state.lists = lists;
           state.time = Date.now();
-          items = core.rank(lists, groups, state.seen, known, previous, past);
+          items = core.rank(local.concat(lists), groups, state.seen, known, previous, past, omit);
         } catch (e) {
           signal.throwIfAborted();
           retryAfter = Date.now() + 60000;
@@ -289,61 +354,27 @@
       sessions.set(key, state);
       if (sessions.size > 12) sessions.delete(sessions.keys().next().value);
       if (!items.length) {
-        warning =
-          warning || (Date.now() < retryAfter ? 'MusicBrainz 재시도 대기 중' : '새로운 태그 결과 없음');
-        status.textContent = warning + ' · iTunes에서 관련 키워드를 찾고 있어요…';
-        const terms = [...new Set([0, 1, 2].flatMap((i) => groups.map((g) => tags[g][i]).filter(Boolean)))];
-        state.cursor ??= 0;
-        if (Date.now() - state.appleTime >= 60000) {
-          state.pool = [];
-          state.cursor = 0;
-        }
-        state.pool ??= [];
-        const choose = () => core.metadata(state.pool, groups, state.seen, previous, past);
-        items = choose();
-        for (let n = 0; n < 2 && items.length < 30 && state.cursor < terms.length; n++) {
-          signal.throwIfAborted();
-          try {
-            const rows = await lib.explore(terms[state.cursor]);
-            signal.throwIfAborted();
-            state.cursor++;
-            state.appleTime = Date.now();
-            state.pool.push(...rows);
-            items = choose();
-          } catch (e) {
-            signal.throwIfAborted();
-            warning += ' · ' + e.message;
-            break;
-          }
-        }
-        if (!items.length) {
-          status.textContent =
-            warning +
-            ' · 새로운 iTunes 키워드 결과가 없습니다.' +
-            (current.length ? ' 기존 결과를 유지합니다.' : '');
-          return;
-        }
-        warning += ' · iTunes 키워드 기반 보조 결과입니다.';
-      }
-      status.textContent = 'iTunes 곡명과 아티스트를 확인하고 있어요…';
-      for (const t of items.filter((x) => !x.apple).slice(0, 3)) {
-        signal.throwIfAborted();
-        try {
-          await connect(t, signal);
-        } catch (e) {
-          warning = e.message;
-          break;
-        }
+        status.textContent =
+          (warning || (Date.now() < retryAfter ? 'MusicBrainz 재시도 대기 중' : '새로운 검증 태그 곡 부족')) +
+          (local.some((list) => list.tracks.length)
+            ? ' · 로컬 목록에 새 곡 없음'
+            : ' · 검증된 로컬 데이터 미설정') +
+          (current.length ? ' · 기존 목록 유지' : '');
+        return;
       }
       signal.throwIfAborted();
-      for (const t of items) state.seen.add(t.id);
+      for (const t of items) {
+        state.seen.add(t.id);
+        state.seen.add(core.key(t));
+      }
       active = groups;
+      activeNegative = omit;
       current = previous.concat(items);
       if (!append) {
         resetFilters();
         $('moodBottom').textContent = '';
       }
-      history.unshift({ groups, rows: current });
+      history.unshift({ groups, omit, rows: current });
       history.length = Math.min(history.length, 6);
       showHistory();
       $('moodHeading').textContent = groups.join(' · ');
