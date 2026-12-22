@@ -179,13 +179,13 @@ label {
   display: flex;
   justify-content: end;
 }
-main > small {
+#studio > small {
   display: block;
   margin-top: 54px;
   color: #87878e;
   font-size: 12px;
 }
-main > small a {
+#studio > small a {
   display: inline;
   color: inherit;
   text-decoration: underline;

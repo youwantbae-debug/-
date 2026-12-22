@@ -4,16 +4,56 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MIDI Room</title>
 <link rel="stylesheet" href="./studio.css">
+<link rel="stylesheet" href="./discover.css">
 <header><div class="shell">
   <h1><i data-icon="wave"></i>MIDI Room</h1>
-  <nav aria-label="작업 공간">
+  <nav id="spaces" aria-label="작업 공간">
+    <a href="#discover"><i data-icon="search"></i>음악 탐색</a>
+    <a href="#studio"><i data-icon="mix"></i>음악 제작</a>
+    <a href="#favorites"><i data-icon="heart"></i>라이브러리</a>
+  </nav>
+</div></header>
+<main>
+  <div id="discover" class="catalog" hidden>
+    <h2>음악 탐색</h2>
+    <form id="searchForm" role="search">
+      <select id="searchField" aria-label="검색 범위">
+        <option value="">전체</option><option value="songTerm">곡명</option>
+        <option value="artistTerm">아티스트</option><option value="albumTerm">앨범명</option>
+      </select>
+      <input id="term" type="search" aria-label="음악 검색" placeholder="곡명, 아티스트, 앨범명" maxlength="150" required>
+      <button class="primary" aria-label="검색"><i data-icon="search"></i>검색</button>
+    </form>
+    <div class="catalogHead"><p id="searchStatus" role="status"></p></div>
+    <div id="welcome" class="emptyCatalog">
+      <div class="disc" aria-hidden="true"><i data-icon="wave"></i></div>
+      <h3>어떤 음악을 찾고 있나요?</h3>
+      <p>iTunes에서 곡을 찾고, 마음에 드는 음악을 라이브러리에 담아 보세요.</p>
+    </div>
+    <div id="matches"></div>
+  </div>
+  <div id="favorites" class="catalog" hidden>
+    <h2>라이브러리</h2>
+    <div class="catalogHead">
+      <h3>즐겨찾기 <span id="savedCount"></span></h3>
+      <input type="search" id="filterSaved" placeholder="곡명 또는 아티스트" aria-label="즐겨찾기 검색">
+    </div>
+    <p id="savedStatus" role="status"></p>
+    <div id="savedEmpty" class="emptyCatalog">
+      <i data-icon="heart"></i><h3>아직 담은 곡이 없어요</h3>
+      <a href="#discover">음악 탐색으로 이동 <i data-icon="arrow"></i></a>
+    </div>
+    <div id="savedRows"></div>
+    <p class="sourceNote">즐겨찾기와 제작 메모는 이 브라우저에만 저장됩니다. 내 MIDI 파일은 <a href="#files">음악 제작</a>에서 관리하세요.</p>
+  </div>
+  <p id="catalogNotice" role="status" hidden></p>
+  <div id="studio" hidden>
+  <nav id="productionTabs" aria-label="음악 제작">
     <a href="#files"><i data-icon="folder"></i>파일 관리</a>
     <a href="#mixPanel"><i data-icon="mix"></i>합쳐 듣기</a>
     <a href="#rewritePanel"><i data-icon="cut"></i>구간 재작곡</a>
     <a href="#songPanel"><i data-icon="song"></i>전체 곡 재작곡</a>
   </nav>
-</div></header>
-<main>
   <div id="soundStatus" role="status"></div>
   <div id="library">
     <h2>파일 관리</h2>
@@ -138,6 +178,7 @@
     </div>
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
+  </div>
 </main>
 <footer><div class="shell">
   <div class="playing"><i data-icon="wave"></i><span id="now">재생 대기</span></div>
@@ -344,6 +385,7 @@ function makePlayer(volume, update, done, levelForRole) {
       output = gain = null;
     },
     async play(notes, from, to, repeat = () => false, loopStart = from) {
+      window.dispatchEvent(new Event("midistart"));
       if(transport && transport.player!==player) stopAll();
       player.stop();
       transport={player,from:loopStart,to,seek:at=>player.play(notes,at,to,repeat,loopStart)};
@@ -1365,4 +1407,6 @@ $('rewriteSave').onclick = () => {
 </script>
 <script src="./song.js"></script>
 <script src="./studio.js"></script>
+<script src="./itunes.js"></script>
+<script src="./discover.js"></script>
 </html>

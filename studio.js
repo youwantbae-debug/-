@@ -4,6 +4,8 @@ function formatTime(value) {
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 }
 const icons = {
+  search: 'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0M15 15l6 6',
+  heart: 'M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z',
   wave: 'M2 10v4M6 6v12M10 2v20M14 8v8M18 5v14M22 10v4',
   folder: 'M3 6Q3 4 5 4H10L13 7H20Q21 7 21 9V18Q21 20 19 20H5Q3 20 3 18Z M3 10H21',
   mix: 'M3 8H8M12 8H21M3 16H13M17 16H21M8 6H12V10H8ZM13 14H17V18H13Z',
@@ -20,9 +22,29 @@ function icon(el, name) {
   el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[name] + '"/></svg>';
 }
 document.querySelectorAll('[data-icon]').forEach((el) => icon(el, el.dataset.icon));
-const tabs = [...document.querySelectorAll('nav a')];
+const tabs = [...document.querySelectorAll('#productionTabs a')];
+let lastStudioTab = tabs[0];
 function switchPanel() {
-  const active = tabs.find((tab) => tab.hash === location.hash) || tabs[0];
+  const direct = tabs.find((tab) => tab.hash === location.hash);
+  const active = direct || lastStudioTab;
+  lastStudioTab = active;
+  const space =
+    direct || location.hash === '#studio'
+      ? 'studio'
+      : location.hash === '#favorites'
+        ? 'favorites'
+        : 'discover';
+  if (space !== document.body.dataset.space) {
+    if (space !== 'studio') stopAll();
+    document.body.dataset.space = space;
+    document.querySelector('footer').hidden = space !== 'studio';
+    for (const link of document.querySelectorAll('#spaces a')) {
+      const selected = link.hash === '#' + space;
+      $(link.hash.slice(1)).hidden = !selected;
+      link.setAttribute('aria-current', selected ? 'page' : 'false');
+    }
+    window.dispatchEvent(new CustomEvent('spacechange', { detail: space }));
+  }
   tabs.forEach((tab, i) => {
     $(i ? tab.hash.slice(1) : 'library').hidden = tab !== active;
     tab.setAttribute('aria-current', tab === active ? 'page' : 'false');
@@ -89,8 +111,8 @@ $('balance').oninput = () => {
 };
 
 $('redoClip').onclick = () => {
-  priorClip=rewriteResult;
-  clipSeed+=6;
+  priorClip = rewriteResult;
+  clipSeed += 6;
   invalidateRewrite();
   $('rewritePlay').click();
 };
