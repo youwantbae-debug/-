@@ -40,12 +40,25 @@
   #versions button[aria-pressed=true], #partMixer button[aria-pressed=true] { background: #c6e69c; color: #152013 }
   #partMixer output { min-width: 4ch }
   @media (max-width: 690px) { .grid { grid-template-columns: 1fr } }
+  nav a {color:#c6e69c; padding:6px 0; margin-right:12px}
+  fieldset {min-width:0; border:1px solid #53684c; border-radius:9px}
+  #songPanel {overflow-wrap:anywhere}
+  #songRoles label {display:inline-block; margin:6px}
+  #timeline {display:flex; gap:3px; overflow-x:auto; padding:6px 0}
+  #timeline button {min-width:98px; font-size:.86rem; white-space:pre-line; border-top:5px solid #81a572}
+  #timeline [aria-current=true] {background:#395237}
+  #songPanel button[aria-pressed=true] {background:#c6e69c; color:#152013}
+  #songReport {white-space:pre-line; color:#bbcbb4; line-height:1.6}
+  #songRows .row {border-top:1px solid #42523d; padding-top:10px}
+  #songRows small {flex-basis:100%}
+  @media(max-width:520px){main{padding:12px 8px}section{padding:12px} #songPanel input[type=range]:not(.seek){width:105px}}
 </style>
 <main>
   <h1>MIDI Room</h1>
   <div role="status" id="soundStatus"></div>
   <p>MIDI 파일 두 개를 열고, 원하는 트랙과 구간을 들어보세요.</p>
   <div class="row"><button id="stopAll">모두 정지</button><label>전체·구간 재생 음량 <input id="mixVolume" type="range" min="0" max="100" value="100"></label></div>
+  <nav class="row"><a href="#mixPanel">합쳐 듣기</a><a href="#rewritePanel">구간 재작곡</a><a href="#songPanel">전체 곡 재작곡</a></nav>
   <div class="grid" id="files"></div>
   <section class="mix" id="mixPanel">
     <h2>두 트랙 합쳐 듣기</h2>
@@ -64,7 +77,7 @@
     <p class="status" id="mixStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
   </section>
   <section class="mix" id="rewritePanel">
-    <h2>재작곡</h2>
+    <h2>구간 재작곡</h2>
     <div class="row"><label>길이 <input id="rewriteLength" type="number" min="1" value="4"> 마디</label>
       <span class="presets"><button data-bars="4">4마디</button> <button data-bars="8">8마디</button> <button data-bars="16">16마디</button></span>
       <button id="rewriteRecommend">추천 구간 적용</button></div>
@@ -100,6 +113,51 @@
       <div class="row" id="partPresets"></div><div id="partRows"></div>
       <small>음량과 음소거, 혼자 듣기는 미리듣기에 적용됩니다. 악기 변경은 저장에도 반영됩니다.</small>
     </fieldset><details><summary>트랙별 분석과 역할 추정 신뢰도</summary><div id="analysis" style="white-space:pre-wrap"></div></details><p class="status" id="rewriteStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
+  </section>
+  <section class="mix" id="songPanel">
+    <h2>전체 곡 재작곡</h2>
+    <fieldset id="songOptions">
+      <div class="row">
+        <label>음악 길이 <select id="songLength"><option value="60">1분</option><option value="120">2분</option><option value="180">3분</option><option value="240">4분</option><option value="custom">직접 입력</option><option value="0">자동</option></select></label>
+        <label hidden id="durationBox"><input id="durationInput" type="number" min="30" max="600" value="90"> 초 (30~600)</label>
+        <label>스타일 <select id="songStyle"><option>자동</option><option>팝</option><option>록</option><option>발라드</option><option>힙합</option><option>재즈</option></select></label>
+        <label>풍성함 <select id="songRich"><option>심플</option><option selected>균형</option><option>풍부</option></select></label>
+        <label>베이스 <select id="songBass"><option value="auto">자동</option><option value="soft">부드럽게</option><option value="strong">강하게</option><option value="off">제외</option></select></label>
+      </div>
+      <details><summary>원곡 비율 · 변형 · BPM · 조성 · 악기 구성</summary>
+        <div class="row">
+          <label>파일 1 : 파일 2 <input id="songRatio" type="range" value="70"><output id="ratioValue">70 : 30</output></label>
+          <label>변형 <input id="songChange" type="range" value="60"><output id="changeValue">60%</output></label>
+        </div>
+        <div class="row">
+          <label>BPM <input id="songTempo" type="number" min="40" max="220" placeholder="자동"></label>
+          <label>조성 <select id="songKey"><option value="-1">자동 추천</option></select></label>
+          <label><input id="songManual" type="checkbox"> 악기 구성 직접 설정</label>
+        </div>
+        <div id="songRoles" hidden></div>
+      </details>
+    </fieldset>
+    <div class="row"><button id="generateSong" class="primary" disabled>전체 곡 생성</button><button id="cancelSong" hidden>작업 취소</button></div>
+    <p id="songStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
+    <div id="songResult" hidden>
+      <h3 id="songTitle"></h3>
+      <div id="timeline" aria-label="구간을 선택하면 해당 위치부터 재생합니다"></div>
+      <input class="seek" aria-label="전체 곡 재생 위치" id="songSeek" type="range" min="0" step=".01" value="0">
+      <output id="songClock"></output>
+      <div class="row">
+        <button id="songPlay" class="primary">전체 곡 재생</button><button id="songPause">일시정지</button><button id="songStop">정지</button>
+        <button id="songMidi">MIDI 저장</button><button id="songWav">WAV 저장</button>
+      </div>
+      <fieldset><legend id="sectionName"></legend>
+        <div class="row"><button id="playSection">구간만 재생</button><label><input id="loopSection" type="checkbox"> 구간 반복</label><button id="redoSection">이 구간 다시 생성</button></div>
+        <p id="sectionInfo"></p>
+      </fieldset>
+      <details open><summary>악기와 음량</summary>
+        <div class="row" id="songPresets"></div><div id="songRows"></div>
+        <small>음량·음소거·혼자 듣기는 재생과 WAV에 적용됩니다. MIDI에는 모든 파트와 선택한 음색을 저장합니다.</small>
+      </details>
+      <details><summary>구간별 구성과 두 파일의 분석</summary><div id="songReport"></div></details>
+    </div>
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
 </main>
@@ -141,6 +199,7 @@ function parseMidi(buffer) {
   const tracks = [];
   const programs = Array.from({length: 16}, () => []);
   let fourFour = true;
+  const meters = [];
   for (let tr = 0; tr < count; tr++) {
     if (number(4) !== 0x4d54726b) throw Error('MIDI 트랙을 읽을 수 없습니다.');
     const size = number(4);
@@ -172,6 +231,7 @@ function parseMidi(buffer) {
         }
         if (type === 88 && length >= 2) {
           const numerator = number(1), denominator = number(1);
+          meters.push({beat:tick/ppqn, numerator, denominator:2 ** denominator});
           fourFour = fourFour && numerator === 4 && denominator === 2;
         }
         pos = end;
@@ -243,7 +303,7 @@ function parseMidi(buffer) {
       note.duration = beatTime(note.end / ppqn) - note.start;
       endBeat = Math.max(endBeat, note.end / ppqn);
     }
-    return { ...track, fourFour, beatTime, timeBeat, endBeat, ppqn };
+    return { ...track, tempos, meters, fourFour, beatTime, timeBeat, endBeat, ppqn };
   });
 }
 
@@ -251,6 +311,22 @@ let audio;
 
 const activePlayers = new Set();
 
+function connectMaster(context,gain){
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.knee.value = 3;
+  limiter.ratio.value = 20;
+  limiter.attack.value = .002;
+  limiter.release.value = .14;
+  const ceiling = context.createWaveShaper();
+  ceiling.curve = Float32Array.from({length:2049}, (_,i) => .98*Math.tanh(i/1024-1));
+  gain.connect(limiter).connect(ceiling).connect(context.destination);
+}
+function connectPart(context,node,role,output){
+  const pan = context.createStereoPanner();
+  pan.pan.value = ({counter:.26,keys:-.32,guitar:-.24,pad:.38})[role] || 0;
+  node.connect(pan).connect(output);
+}
 function makePlayer(volume, update, done, levelForRole) {
   let timer, output, gain, token = 0, running = false, position = 0;
   const sources = new Set();
@@ -278,7 +354,7 @@ function makePlayer(volume, update, done, levelForRole) {
       gain?.disconnect();
       output = gain = null;
     },
-    async play(notes, from, to, repeat = () => false) {
+    async play(notes, from, to, repeat = () => false, loopStart = from) {
       player.stop();
       const run = token;
       position = from;
@@ -291,15 +367,7 @@ function makePlayer(volume, update, done, levelForRole) {
         gain = audio.createGain();
         gain.gain.value = Number(volume.value) / 100 * .65;
         if (notes[0]?.arranged) {
-          const limiter = audio.createDynamicsCompressor();
-          limiter.threshold.value = -6;
-          limiter.knee.value = 3;
-          limiter.ratio.value = 20;
-          limiter.attack.value = .002;
-          limiter.release.value = .14;
-          const ceiling = audio.createWaveShaper();
-          ceiling.curve = Float32Array.from({length:2049}, (_,i) => .98*Math.tanh(i/1024-1));
-          gain.connect(limiter).connect(ceiling).connect(audio.destination);
+          connectMaster(audio,gain);
         } else gain.connect(audio.destination);
         const cycle = (start) => {
           output?.disconnect();
@@ -309,9 +377,7 @@ function makePlayer(volume, update, done, levelForRole) {
             for (const role of new Set(notes.map(n => n.role).filter(Boolean))) {
               const node = audio.createGain();
               node.gain.value = levelForRole(role);
-              const pan = audio.createStereoPanner();
-              pan.pan.value = ({counter:.26,keys:-.32,guitar:-.24,pad:.38})[role] || 0;
-              node.connect(pan).connect(output);
+              connectPart(audio,node,role,output);
               partOutputs.set(role, node);
             }
           }
@@ -330,7 +396,7 @@ function makePlayer(volume, update, done, levelForRole) {
             position = Math.min(to, Math.max(start, now - base));
             if (now >= end) {
               clearInterval(timer);
-              if (repeat()) cycle(from);
+              if (repeat()) cycle(loopStart);
               else {
                 player.stop();
                 done();
@@ -399,78 +465,86 @@ const presets = {
 for (const values of Object.values(presets)) Object.assign(values, {
   counter:values.keys*.9, pad:values.keys*.75, guitar:values.keys, drums:85
 });
-const levels = {...presets['균형']};
-const roleTrim = {melody:1.15, counter:.78, bass:.68, drums:.86, keys:1, guitar:.95, pad:.9};
-const muted = new Set();
-let solo = null;
-function previewLevel(role) {
-  return (solo ? solo === role : !muted.has(role)) ? levels[role] / 100 * roleTrim[role] : 0;
-}
+function createMixer(prefix,refresh,instrumentChanged) {
+  const levels = {...presets['균형']};
+  const roleTrim = {melody:1.15, counter:.78, bass:.68, drums:.86, keys:1, guitar:.95, pad:.9};
+  const muted = new Set();
+  let solo = null;
+  function previewLevel(role) {
+    return (solo ? solo === role : !muted.has(role)) ? levels[role] / 100 * roleTrim[role] : 0;
+  }
 
-function showPartControls(notes) {
-  const roles = Object.keys(partNames).filter(role => notes.some(n => n.role === role));
-  if (!roles.includes(solo)) solo = null;
-  const rows = $('partRows'), presetBar = $('partPresets');
-  rows.replaceChildren();
-  presetBar.replaceChildren();
-  const controls = new Map(), buttons = new Map();
-  function sync() {
-    for (const [role, control] of controls) {
-      control.slider.value = levels[role];
-      control.percent.textContent = levels[role] + '%';
-      control.mute.setAttribute('aria-pressed', muted.has(role));
-      control.soloButton.setAttribute('aria-pressed', solo === role);
-    }
-    for (const [name, button] of buttons) {
-      button.setAttribute('aria-pressed', roles.every(role => levels[role] === presets[name][role]));
-    }
-    rewrite.refreshLevels();
-  }
-  for (const [name, values] of Object.entries(presets)) {
-    if (name === '반주 작게' && !roles.includes('keys')) continue;
-    const button = document.createElement('button');
-    button.textContent = name;
-    button.onclick = () => { Object.assign(levels, values); sync(); };
-    buttons.set(name, button);
-    presetBar.append(button);
-  }
-  for (const role of roles) {
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', partNames[role]);
-    row.innerHTML = '<label><span></span> <input type="range" min="0" max="100"></label> <output></output> <button>음소거</button> <button>혼자 듣기</button>';
-    row.querySelector('span').textContent = partNames[role];
-    const slider = row.querySelector('input'), percent = row.querySelector('output');
-    const [mute, soloButton] = row.querySelectorAll('button');
-    slider.oninput = () => { levels[role] = slider.valueAsNumber; sync(); };
-    mute.onclick = () => { if (muted.has(role)) muted.delete(role); else muted.add(role); sync(); };
-    soloButton.onclick = () => { solo = solo === role ? null : role; sync(); };
-    controls.set(role, {slider, percent, mute, soloButton});
-    const part = notes.filter(n => n.role === role);
-    const source = document.createElement('small');
-    source.textContent = [...new Set(part.map(n => n.source || '자동 생성'))].join(' / ') + ' · ' + part.length + '음';
-    const select = document.createElement('select');
-    select.setAttribute('aria-label',partNames[role]+' 음색');
-    if (role === 'drums') {
-      select.add(new Option('GM 드럼',0));
-      select.disabled = true;
-    } else {
-      for (const [number,name] of Object.entries({...instruments, [part[0].program]:instruments[part[0].program] || 'GM '+part[0].program})) {
-        if ((role === 'bass') === [32,33].includes(+number)) select.add(new Option(name,number));
+  function showPartControls(notes) {
+    const roles = Object.keys(partNames).filter(role => notes.some(n => n.role === role));
+    if (!roles.includes(solo)) solo = null;
+    const rows = $(prefix+'Rows'), presetBar = $(prefix+'Presets');
+    rows.replaceChildren();
+    presetBar.replaceChildren();
+    const controls = new Map(), buttons = new Map();
+    function sync() {
+      for (const [role, control] of controls) {
+        control.slider.value = levels[role];
+        control.percent.textContent = levels[role] + '%';
+        control.mute.setAttribute('aria-pressed', muted.has(role));
+        control.soloButton.setAttribute('aria-pressed', solo === role);
       }
-      select.value = part[0].program;
-      select.onchange = () => {
-        for (const n of part) n.program = +select.value;
-        if (rewrite.running && playbackLabel === '재작곡') $('rewritePlay').click();
-      };
+      for (const [name, button] of buttons) {
+        button.setAttribute('aria-pressed', roles.every(role => levels[role] === presets[name][role]));
+      }
+      refresh();
     }
-    row.append(select,source);
-    rows.append(row);
+    for (const [name, values] of Object.entries(presets)) {
+      if (name === '반주 작게' && !roles.includes('keys')) continue;
+      const button = document.createElement('button');
+      button.textContent = name;
+      button.onclick = () => { Object.assign(levels, values); sync(); };
+      buttons.set(name, button);
+      presetBar.append(button);
+    }
+    for (const role of roles) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', partNames[role]);
+      row.innerHTML = '<label><span></span> <input type="range" min="0" max="100"></label> <output></output> <button>음소거</button> <button>혼자 듣기</button>';
+      row.querySelector('span').textContent = partNames[role];
+      const slider = row.querySelector('input'), percent = row.querySelector('output');
+      const [mute, soloButton] = row.querySelectorAll('button');
+      slider.oninput = () => { levels[role] = slider.valueAsNumber; sync(); };
+      mute.onclick = () => { if (muted.has(role)) muted.delete(role); else muted.add(role); sync(); };
+      soloButton.onclick = () => { solo = solo === role ? null : role; sync(); };
+      controls.set(role, {slider, percent, mute, soloButton});
+      const part = notes.filter(n => n.role === role);
+      const source = document.createElement('small');
+      source.textContent = [...new Set(part.map(n => n.source || '자동 생성'))].join(' / ') + ' · ' + part.length + '음';
+      const select = document.createElement('select');
+      select.setAttribute('aria-label',partNames[role]+' 음색');
+      if (role === 'drums') {
+        select.add(new Option('GM 드럼',0));
+        select.disabled = true;
+      } else {
+        for (const [number,name] of Object.entries({...instruments, [part[0].program]:instruments[part[0].program] || 'GM '+part[0].program})) {
+          if ((role === 'bass') === [32,33].includes(+number)) select.add(new Option(name,number));
+        }
+        select.value = part[0].program;
+        select.onchange = () => {
+          for (const n of part) n.program = +select.value;
+          instrumentChanged();
+        };
+      }
+      row.append(select,source);
+      rows.append(row);
+    }
+    sync();
+    if (prefix==='part') $('partMixer').hidden = false;
   }
-  sync();
-  $('partMixer').hidden = false;
+
+  return {show:showPartControls,level:previewLevel,reset(){ solo=null; muted.clear(); }};
 }
+const partMixerState = createMixer('part', () => rewrite.refreshLevels(), () => {
+  if (rewrite.running && playbackLabel === '재작곡') $('rewritePlay').click();
+});
+const previewLevel = partMixerState.level;
 
 let playbackLabel = '재작곡';
 const rewrite = makePlayer($('mixVolume'), time => {
@@ -967,6 +1041,7 @@ function refreshPairSuggestions() {
 }
 
 function refreshFile(index) {
+  window.songFilesChanged?.();
   refreshBassCandidates(index);
   sectionPolicies.clear();
   refreshPairSuggestions();
@@ -1116,18 +1191,11 @@ function readChord(symbol, index) {
   return [root, (root + (minor ? 3 : 4)) % 12, (root + 7) % 12];
 }
 
-function pitchedOnsets(notes, pitchOrder) {
-  const sorted = notes.filter(n => n.channel !== 9)
-    .sort((a, b) => a.beat - b.beat || pitchOrder * (a.key - b.key));
-  return sorted.filter((note, index) => !index || note.beat !== sorted[index - 1].beat);
-}
-
 const bassProgram = 33;
 let versions = [];
 function recompose() {
   versions = arrange();
-  solo = null;
-  muted.clear();
+  partMixerState.reset();
   $('versions').replaceChildren();
   versions.forEach((result, index) => {
     const button = document.createElement('button');
@@ -1146,7 +1214,7 @@ $('rewritePlay').onclick = () => {
     stopAll();
     playbackLabel = '재작곡';
     rewriteResult = result;
-    showPartControls(result.notes);
+    partMixerState.show(result.notes);
     $('arrangement').textContent = result.summary;
     if (!$('manualHarmony').checked) $('rewriteChords').value = result.symbols.join(' ');
     $('rewriteSave').disabled = false;
@@ -1186,7 +1254,7 @@ $('compare').onclick = () => {
   } catch (error) { $('rewriteStatus').textContent = error.message; }
 };
 
-function midiBytes(notes, bpm, length, ppqn = 960) {
+function midiBytes(notes, bpm, length, ppqn = 960, sections = []) {
   const endTick = length * 4 * ppqn;
   function vlq(value) {
     const bytes = [value & 127];
@@ -1236,14 +1304,15 @@ function midiBytes(notes, bpm, length, ppqn = 960) {
     chunk('MThd', [0, 1, (groups.size + 1) >> 8, (groups.size + 1) & 255, ppqn >> 8, ppqn & 255]),
     track('Tempo', [
       { tick: 0, order: 0, bytes: [255, 81, 3, tempo >> 16, tempo >> 8 & 255, tempo & 255] },
-      { tick: 0, order: 1, bytes: [255, 88, 4, 4, 2, 24, 8] }
+      { tick: 0, order: 1, bytes: [255, 88, 4, 4, 2, 24, 8] },
+      ...sections.map(s=>({tick:s.start*4*ppqn,order:2,bytes:[255,6,s.title.length,...new TextEncoder().encode(s.title)]}))
     ]),
     ...Array.from(groups, ([name, events]) => track(name, events))
   ];
 }
 
-function downloadMidi(bytes, filename) {
-  const url = URL.createObjectURL(new Blob(bytes, { type: 'audio/midi' }));
+function downloadMidi(bytes, filename, type = 'audio/midi') {
+  const url = URL.createObjectURL(new Blob(bytes, { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
@@ -1271,4 +1340,5 @@ $('rewriteSave').onclick = () => {
   } catch (error) { $('rewriteStatus').textContent = error.message; }
 };
 </script>
+<script src="./song.js"></script>
 </html>
