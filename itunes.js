@@ -5,83 +5,139 @@ const itunes = (() => {
   const recent = [];
   const country = 'KR';
 
-  let useCallback = false,
+  let callbackUntil = 0,
     retryAfter = 0;
-  const unavailable = 'iTunes에 연결할 수 없습니다. 네트워크나 요청 제한을 확인하고 잠시 후 다시 시도하세요.';
+  function failure(code, message) {
+    console.warn('[MIDI Room / iTunes]', code, message);
+    return Object.assign(new Error(message), { code });
+  }
   function reserve() {
     const now = Date.now();
     while (recent.length && recent[0] <= now - 60000) recent.shift();
     const until = Math.max(retryAfter, recent.length >= 15 ? recent[0] + 60000 : 0);
     if (until > now)
-      throw new Error('요청이 많습니다. ' + Math.ceil((until - now) / 1000) + '초 후 다시 시도하세요.');
-    if (!navigator.onLine) throw new Error('인터넷 연결을 확인하세요.');
+      throw failure(
+        'THROTTLED',
+        '요청이 많습니다. ' + Math.ceil((until - now) / 1000) + '초 후 다시 시도하세요.',
+      );
+    if (navigator.onLine === false) throw failure('OFFLINE', '인터넷 연결을 확인하세요.');
     recent.push(now);
+  }
+  function limited(retry) {
+    retryAfter = Math.max(
+      retryAfter,
+      Date.now() + 60000,
+      Number(retry) > 0 ? Date.now() + Number(retry) * 1000 : Date.parse(retry) || 0,
+    );
+    return failure('RATE_LIMIT', 'iTunes 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.');
+  }
+  const ratePattern = /too many requests|rate limit|quota exceeded|request limit/i;
+  function unpack(data) {
+    if (ratePattern.test(data?.errorMessage || '')) throw limited();
+    if (!Array.isArray(data?.results)) throw failure('SCHEMA', 'iTunes 응답에 검색 결과 목록이 없습니다.');
+    return data.results;
+  }
+  async function callbackRequest(url) {
+    try {
+      const rows = await jsonp(url);
+      callbackUntil = Date.now() + 300000;
+      return rows;
+    } catch (error) {
+      callbackUntil = 0;
+      throw error;
+    }
   }
   async function load(url) {
     reserve();
-    if (useCallback) return jsonp(url);
+    if (Date.now() < callbackUntil || typeof AbortController === 'undefined') return callbackRequest(url);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const timer = setTimeout(() => controller.abort(), 9000);
+    let response;
     try {
-      const response = await fetch(url, {
+      response = await fetch(url, {
         signal: controller.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       });
-      if (response.status === 429) {
-        const retry = response.headers.get('Retry-After');
-        retryAfter = Math.max(
-          Date.now() + 60000,
-          Number(retry) > 0 ? Date.now() + Number(retry) * 1000 : Date.parse(retry) || 0,
-        );
-        throw new Error('iTunes 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.');
-      }
-      if (!response.ok) throw new Error(unavailable);
-      const data = await response.json();
-      if (!Array.isArray(data?.results)) throw new Error(unavailable);
-      return data.results;
+      if (response.status === 429) throw limited(response.headers.get('Retry-After'));
+      if (!response.ok)
+        throw failure('HTTP_' + response.status, 'iTunes 요청 실패 (HTTP ' + response.status + ').');
+      const text = await response.text();
+      if (ratePattern.test(text.slice(0, 250)) && !text.trimStart().startsWith('{')) throw limited();
+      return unpack(JSON.parse(text));
     } catch (error) {
-      if (error instanceof TypeError) {
-        // Remember the CORS fallback so later requests need only one call.
-        useCallback = true;
-        reserve();
-        return jsonp(url);
+      if (error.code && typeof error.code === 'string') throw error;
+      const timeout = controller.signal.aborted || error.name === 'AbortError';
+      const parse = error.name === 'SyntaxError';
+      if (!timeout && !parse && error.name !== 'TypeError') throw error;
+      const cause = timeout
+        ? '응답 시간 초과'
+        : parse
+          ? 'JSON 해석 실패'
+          : response
+            ? '응답 읽기 실패'
+            : '연결 실패 또는 CORS 차단';
+      console.warn('[MIDI Room / iTunes] fetch', cause, response?.status, error.name);
+      clearTimeout(timer);
+      reserve();
+      try {
+        return await callbackRequest(url);
+      } catch (second) {
+        if (second.code === 'RATE_LIMIT') throw second;
+        throw failure(second.code, cause + ' · ' + second.message);
       }
-      if (error.name === 'AbortError') throw new Error('검색 시간이 초과됐습니다. 다시 시도하세요.');
-      if (error instanceof SyntaxError) throw new Error(unavailable);
-      throw error;
     } finally {
       clearTimeout(timer);
     }
   }
-  // Isolate the JSONP script from studio globals and browser storage.
+  // Only the sandbox can execute the remote callback. Ignore unrelated messages.
   function jsonp(url) {
-    const key = url + '&callback=receiveMusic';
     return new Promise((resolve, reject) => {
       const frame = document.createElement('iframe');
       frame.hidden = true;
       frame.setAttribute('sandbox', 'allow-scripts');
-      const timeout = setTimeout(() => finish(null), 12000);
-      function finish(data) {
-        clearTimeout(timeout);
+      let ready = false,
+        done = false;
+      const timer = setTimeout(() => finish(ready ? 'timeout' : 'frame'), 10000);
+      const errors = {
+        timeout: 'JSONP 응답 시간이 초과됐습니다.',
+        frame: '브라우저에서 검색 프레임을 시작하지 못했습니다.',
+        script: 'iTunes 검색 스크립트를 불러오지 못했습니다. 연결 또는 콘텐츠 차단 설정을 확인하세요.',
+        missing: 'iTunes 스크립트에서 JSONP 콜백이 실행되지 않았습니다.',
+      };
+      function finish(type, data) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         window.removeEventListener('message', message);
         frame.remove();
-        if (!Array.isArray(data?.results)) reject(new Error(unavailable));
-        else resolve(data.results);
+        if (type !== 'result') return reject(failure('JSONP_' + type.toUpperCase(), errors[type]));
+        try {
+          resolve(unpack(data));
+        } catch (error) {
+          reject(error);
+        }
       }
       function message(e) {
-        if (e.source === frame.contentWindow && e.origin === 'null') finish(e.data);
+        if (e.source !== frame.contentWindow || e.origin !== 'null' || e.data?.service !== 'itunes') return;
+        const { type, data } = e.data;
+        if (type === 'ready') ready = true;
+        else if (['result', 'script', 'missing'].includes(type)) finish(type, data);
       }
       window.addEventListener('message', message);
-      frame.srcdoc = `<meta name="referrer" content="no-referrer"><script>
-        function receiveMusic(data){parent.postMessage(data,'*')}
+      frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><body><script>
+        function send(type,data){parent.postMessage({service:'itunes',type,data},'*')}
+        send('ready');
+        let called=false;
+        window.receiveMusic=function(data){called=true;send('result',data)};
         const script=document.createElement('script');
-        script.onerror=()=>receiveMusic(null);
-        script.src=${JSON.stringify(key)};
-        document.head.append(script);
+        script.onerror=()=>send('script');
+        script.onload=()=>{if(!called)send('missing')};
+        script.src=${JSON.stringify(url + '&callback=receiveMusic')};
+        document.body.appendChild(script);
       </script>`;
-      document.body.append(frame);
+      document.body.appendChild(frame);
     });
   }
   function request(endpoint, params) {
@@ -96,6 +152,9 @@ const itunes = (() => {
           const track = normalize(row);
           if (track) unique.set(track.id, track);
         }
+        console.debug('[MIDI Room / iTunes]', endpoint, { received: rows.length, shown: unique.size });
+        if (endpoint === 'search' && rows.length && !unique.size)
+          throw failure('FILTERED', '검색 결과 중 표시 가능한 곡이 없습니다.');
         return [...unique.values()];
       })
       .finally(() => pending.delete(key));

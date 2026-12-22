@@ -66,5 +66,64 @@ test('429 responses block subsequent calls and malformed payloads are rejected',
   await assert.rejects(api.search('a'), /요청 한도/);
   await assert.rejects(api.search('b'), /요청이 많습니다/);
   assert.equal(calls, 1);
-  await assert.rejects(provider(async () => Response.json({})).search('a'), /연결/);
+  await assert.rejects(provider(async () => Response.json({})).search('a'), /목록/);
+});
+
+test('HTTP errors and quota text are not retried via script', async () => {
+  for (const [status, text, code] of [
+    [403, '', 'HTTP_403'],
+    [503, '', 'HTTP_503'],
+    [200, 'Too many requests', 'RATE_LIMIT'],
+  ]) {
+    let count = 0;
+    const api = provider(async () => {
+      count++;
+      return new Response(text, { status });
+    });
+    await assert.rejects(api.search('Queen'), { code });
+    assert.equal(count, 1);
+  }
+});
+
+test('failed callback does not lock subsequent searches to JSONP', async () => {
+  for (const name of ['AbortError', 'SyntaxError', 'TypeError']) {
+    let listener,
+      calls = 0,
+      removed = 0;
+    const api = vm.runInNewContext(source + ';itunes', {
+      URL,
+      URLSearchParams,
+      setTimeout,
+      clearTimeout,
+      AbortController,
+      navigator: { onLine: true },
+      fetch: async () => {
+        if (++calls === 1) throw Object.assign(new Error(), { name });
+        return Response.json({ results: [] });
+      },
+      window: { addEventListener: (_, fn) => (listener = fn), removeEventListener: () => (listener = null) },
+      document: {
+        createElement: () => ({
+          setAttribute() {},
+          contentWindow: {},
+          remove() {
+            removed++;
+          },
+        }),
+        body: {
+          appendChild(frame) {
+            const event = { origin: 'null', data: { service: 'itunes', type: 'missing' } };
+            listener({ ...event, source: {} });
+            assert.ok(listener);
+            listener({ ...event, source: frame.contentWindow });
+          },
+        },
+      },
+    });
+    await assert.rejects(api.search('봄날'), { code: 'JSONP_MISSING' });
+    assert.equal(removed, 1);
+    assert.equal(listener, null);
+    assert.equal((await api.search('Queen')).length, 0);
+    assert.equal(calls, 2);
+  }
 });

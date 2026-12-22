@@ -136,7 +136,8 @@
     return row;
   }
 
-  let lastSearch = '',
+  let lastSuccess = 0,
+    lastSearch = '',
     searching = false;
   $('searchForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -147,7 +148,7 @@
       $('term').focus();
       return;
     }
-    if (searching || lastSearch === key) return;
+    if (searching || (lastSearch === key && Date.now() - lastSuccess < 10000)) return;
     searching = true;
     $('searchForm').querySelector('button').disabled = true;
     $('term').readOnly = true;
@@ -165,9 +166,11 @@
         ? 'iTunes · ' + tracks.length + '곡'
         : '검색 결과가 없습니다. 다른 검색어를 입력해 보세요.';
       lastSearch = key;
+      lastSuccess = Date.now();
       updateHearts();
     } catch (error) {
-      $('searchStatus').textContent = error.message;
+      console.warn('[MIDI Room] search', error.code || error.name);
+      $('searchStatus').textContent = error.code ? error.message : '검색 결과를 표시하지 못했습니다.';
     } finally {
       searching = false;
       $('searchForm').querySelector('button').disabled = false;
