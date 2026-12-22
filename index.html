@@ -145,6 +145,7 @@
   <div class="progress"><time id="elapsed">0:00</time><input id="scrub" aria-label="재생 위치" type="range" min="0" step=".01" value="0" disabled><time id="endTime">0:00</time></div>
   <label class="master"><i data-icon="volume"></i><input id="mixVolume" aria-label="전체 음량" type="range" min="0" max="100" value="100"></label>
 </div></footer>
+<script src="./musical-profile.js"></script>
 <script src="./arrange.js"></script>
 <script src="./auto-bass.js"></script>
 <script src="./soundfont.js"></script>
@@ -430,7 +431,7 @@ const mix = makePlayer($('mixVolume'), time => {
   $('mixStatus').textContent = error ? error.message : '합쳐 듣기 완료';
 });
 const partNames = {melody:'메인 멜로디', counter:'보조 멜로디', keys:'건반', guitar:'기타', pad:'배경 화음', bass:'베이스', drums:'드럼'};
-const instruments = {0:'피아노',4:'전자 피아노',11:'비브라폰',16:'오르간',24:'클래식 기타',25:'통기타',29:'일렉 기타',32:'어쿠스틱 베이스',33:'핑거 베이스',40:'바이올린',48:'스트링',56:'트럼펫',62:'신스 브라스',64:'소프라노 색소폰',65:'알토 색소폰',68:'오보에',71:'클라리넷',73:'플루트',89:'웜 패드'};
+const instruments = {6:'하프시코드',26:'재즈 기타',27:'클린 기타',28:'뮤트 기타',34:'피크 베이스',35:'프렛리스 베이스',36:'슬랩 베이스',38:'신스 베이스 1',39:'신스 베이스 2',42:'첼로',49:'슬로 스트링',50:'신스 스트링',80:'사각파 리드',81:'톱니파 리드',92:'보우 패드',0:'피아노',4:'전자 피아노',11:'비브라폰',16:'오르간',24:'클래식 기타',25:'통기타',29:'일렉 기타',32:'어쿠스틱 베이스',33:'핑거 베이스',40:'바이올린',48:'스트링',56:'트럼펫',62:'신스 브라스',64:'소프라노 색소폰',65:'알토 색소폰',68:'오보에',71:'클라리넷',73:'플루트',89:'웜 패드'};
 for (const [role, name] of Object.entries(partNames)) {
   const label = document.createElement('label');
   label.innerHTML = '<input type="checkbox" checked id="use-' + role + '"> ' + name;
@@ -508,11 +509,11 @@ function createMixer(prefix,refresh,instrumentChanged) {
       const select = document.createElement('select');
       select.setAttribute('aria-label',partNames[role]+' 음색');
       if (role === 'drums') {
-        select.add(new Option('GM 드럼',0));
+        select.add(new Option(({0:'스탠더드',8:'룸',16:'파워',24:'전자',25:'808',32:'재즈',40:'브러시',48:'오케스트라'})[part[0].program]+' 드럼',part[0].program));
         select.disabled = true;
       } else {
         for (const [number,name] of Object.entries({...instruments, [part[0].program]:instruments[part[0].program] || 'GM '+part[0].program})) {
-          if ((role === 'bass') === [32,33].includes(+number)) select.add(new Option(name,number));
+          if ((role === 'bass') === (+number>=32&&+number<=39)) select.add(new Option(name,number));
         }
         select.value = part[0].program;
         select.onchange = () => {
@@ -1039,6 +1040,7 @@ function refreshPairSuggestions() {
 }
 
 function refreshFile(index) {
+  clipSeed=0; priorClip=null;
   window.songFilesChanged?.();
   refreshBassCandidates(index);
   sectionPolicies.clear();
@@ -1190,19 +1192,22 @@ $('mixPlay').onclick = () => {
 };
 
 function readChord(symbol, index) {
-  const chord = /^([A-Ga-g])([#b♯♭]?)(m?)$/.exec(symbol);
+  const chord = /^([A-Ga-g])([#b♯♭]?)(m|sus4)?(maj7|7)?$/.exec(symbol);
   if (!chord) throw Error(`${index + 1}마디 코드를 C, F#, Bb, Am 같은 형식으로 입력하세요.`);
-  const [, letter, accidental, minor] = chord;
+  const [, letter, accidental, quality, seventh] = chord;
   const offset = { '#': 1, '♯': 1, b: -1, '♭': -1 };
   const root = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter.toUpperCase()]
     + (offset[accidental] || 0) + 12) % 12;
-  return [root, (root + (minor ? 3 : 4)) % 12, (root + 7) % 12];
+  const tones = [root, (root + (quality==='m'?3:quality==='sus4'?5:4)) % 12, (root+7)%12];
+  if(seventh) tones.push((root+(seventh==='maj7'?11:10))%12);
+  return tones;
 }
 
 const bassProgram = 33;
-let versions = [];
+let versions = [], clipSeed=0, priorClip=null;
 function recompose() {
-  versions = arrange();
+  versions = arrange(clipSeed,priorClip);
+  priorClip=null;
   partMixerState.reset();
   $('versions').replaceChildren();
   versions.forEach((result, index) => {
@@ -1268,7 +1273,7 @@ $('compare').onclick = () => {
   } catch (error) { $('rewriteStatus').textContent = error.message; }
 };
 
-function midiBytes(notes, bpm, length, ppqn = 960, sections = []) {
+function midiBytes(notes, bpm, length, ppqn = 960, sections = [],meter="4/4") {
   const endTick = length * 4 * ppqn;
   function vlq(value) {
     const bytes = [value & 127];
@@ -1304,7 +1309,7 @@ function midiBytes(notes, bpm, length, ppqn = 960, sections = []) {
     const name = note.arranged ? note.role : (note.role === 'keys' ? 'Keys' : note.role === 'bass' ? 'Bass' : note.role === 'melody' ? 'Melody'
       : note.role === 'second' ? 'Track 2' : 'Track 1')
       + (ch === 9 ? ' Drums' : '');
-    if (!groups.has(name)) groups.set(name, ch === 9 ? [] : [
+    if (!groups.has(name)) groups.set(name, ch === 9 && !note.arranged ? [] : [
       { tick: 0, order: -1, bytes: [192 | ch, note.arranged ? note.program : note.role === 'bass' ? bassProgram : 0] }
     ]);
     const events = groups.get(name);
@@ -1313,12 +1318,15 @@ function midiBytes(notes, bpm, length, ppqn = 960, sections = []) {
     events.push({ tick: start, order: 1, bytes: [144 | ch, note.key, note.velocity] });
     events.push({ tick: end, order: 0, bytes: [128 | ch, note.key, 0] });
   }
+  const [numerator,denominator]=meter.split('/').map(Number);
+  // Internal beats are quarter bars. Set the SMF division to preserve their exact ticks.
+  const division=ppqn*denominator/numerator;
   const tempo = Math.round(60000000 / bpm);
   return [
-    chunk('MThd', [0, 1, (groups.size + 1) >> 8, (groups.size + 1) & 255, ppqn >> 8, ppqn & 255]),
+    chunk('MThd', [0, 1, (groups.size + 1) >> 8, (groups.size + 1) & 255, division >> 8, division & 255]),
     track('Tempo', [
       { tick: 0, order: 0, bytes: [255, 81, 3, tempo >> 16, tempo >> 8 & 255, tempo & 255] },
-      { tick: 0, order: 1, bytes: [255, 88, 4, 4, 2, 24, 8] },
+      { tick: 0, order: 1, bytes: [255, 88, 4, numerator, Math.log2(denominator), meter==="6/8"?36:24, 8] },
       ...sections.map(s=>({tick:s.start*4*ppqn,order:2,bytes:[255,6,s.title.length,...new TextEncoder().encode(s.title)]}))
     ]),
     ...Array.from(groups, ([name, events]) => track(name, events))

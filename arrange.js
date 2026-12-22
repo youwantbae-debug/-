@@ -168,7 +168,12 @@ const arrangementEngine = (() => {
       if (!h.some(Boolean)) return null;
       return best(triadsFor(key), (t) => h[t[0]] * 1.12 + h[t[1]] + h[t[2]]);
     });
-    return { key, hist, phrases, report, progression };
+    const profile = musicalProfile.extract(
+      lanes.map((l) => ({ ...l, ...classify(l.notes, l.track.name, length) })),
+      hist,
+      progression,
+    );
+    return { key, hist, phrases, report, progression, profile };
   }
   const scales = pitches.slice(0, 12).flatMap((root) =>
     [
@@ -181,7 +186,13 @@ const arrangementEngine = (() => {
     })),
   );
   function chordName(t) {
-    return t ? names[t[0]] + (pc(t[1] - t[0]) === 3 ? 'm' : '') : '–';
+    if (!t) return '–';
+    const third = pc(t[1] - t[0]);
+    return (
+      names[t[0]] +
+      (third === 3 ? 'm' : third === 5 ? 'sus4' : '') +
+      (t.length === 4 ? (pc(t[3] - t[0]) === 11 ? 'maj7' : '7') : '')
+    );
   }
   function triadsFor(key) {
     return key.scale
@@ -194,6 +205,14 @@ const arrangementEngine = (() => {
         ? $('rewriteChords').value.trim().split(/\s+/).map(readChord)
         : null;
     const triads = triadsFor(key);
+    const d = opt.direction;
+    const rng = musicalProfile.random(variant + 197);
+    const transitions = new Map();
+    for (const f of files)
+      for (let i = 1; i < f.progression.length; i++) {
+        const pair = [i - 1, i].map((j) => f.key.scale.indexOf(f.progression[j]?.[0])).join();
+        transitions.set(pair, (transitions.get(pair) || 0) + f.weight);
+      }
     const chords = [];
     for (let bar = 0; bar < opt.length; bar++) {
       const prev = chords.at(-1);
@@ -207,13 +226,47 @@ const arrangementEngine = (() => {
             f.weight * (sum(t, (k) => h[pc(k - shift)]) / (sum(h, (x) => x) || 1) + (sameDegree ? 0.12 : 0))
           );
         });
-      const score = (t) =>
-        fit(t) +
-        (t === prev ? -0.13 * opt.change : 0) +
-        (prev && pc(t[0] - prev[0]) === 5 ? 0.1 : 0) +
-        (bar === opt.length - 1 && t === triads[0] ? 0.35 : 0) +
-        (t === triads[(bar + variant) % triads.length] ? 0.18 * opt.change : 0);
-      chords.push(manual ? manual[bar % manual.length] : best(triads, score));
+      if (manual) {
+        chords.push(manual[bar % manual.length]);
+        continue;
+      }
+      const previous = key.scale.indexOf(prev?.[0]);
+      const scores = triads.map((t) => {
+        const degree = key.scale.indexOf(t[0]);
+        const history = transitions.get([previous, degree].join()) || 0;
+        const shared = prev?.filter((k) => t.includes(k)).length || 0;
+        return (
+          fit(t) +
+          0.1 * Math.min(1, history) +
+          0.036 * shared +
+          (t[0] === prev?.[0] ? -0.32 * d.change : 0) +
+          (prev && pc(t[0] - prev[0]) === 5 ? 0.1 : 0) +
+          (bar === opt.length - 1 && degree === 0 ? 0.36 : 0) +
+          rng() * d.change * (0.24 + d.variable * 0.23)
+        );
+      });
+      const chosen = triads[scores.indexOf(Math.max(...scores))];
+      const degree = key.scale.indexOf(chosen[0]);
+      const support = (k) =>
+        sum(files, (f) => {
+          const h = f.hist[bar];
+          return (f.weight * h[pc(k - key.root + f.key.root)]) / (sum(h, (x) => x) || 1);
+        });
+      const seventh = key.scale[(degree + 6) % 7],
+        fourth = pc(chosen[0] + 5);
+      if (
+        bar + 1 < opt.length &&
+        key.scale.includes(fourth) &&
+        support(fourth) > support(chosen[1]) + 0.12 &&
+        d.change > 0.22
+      )
+        chords.push([chosen[0], fourth, chosen[2]]);
+      else if (
+        bar + 1 < opt.length &&
+        (opt.style === '재즈' || (support(seventh) > 0.12 && d.complexity > 0.16))
+      )
+        chords.push([...chosen, seventh]);
+      else chords.push(chosen);
     }
     return chords;
   }
@@ -236,20 +289,20 @@ const arrangementEngine = (() => {
     drums: 0.85,
   };
   function compose(files, opt, v) {
-    const { length, style, change, bass, rich } = opt;
+    const { length, style, bass, rich } = opt;
+    const d = opt.direction ?? musicalProfile.direction(files, opt, v);
+    const change = d.change;
+    const random = musicalProfile.random(Math.imul(v + 1, 2246822519));
+    const contrast =
+      Math.abs(files[0].profile.sync - files[1].profile.sync) +
+      Math.abs(files[0].profile.hold - files[1].profile.hold) * 0.4;
+    const minimal = d.sparse && !opt.manual && rich < 2;
     const key =
       opt.key ??
       files[files[0].weight > files[1].weight ? 0 : files[1].weight > files[0].weight ? 1 : v % 2].key;
-    const chords = opt.chords ?? harmony(files, key, opt, v);
-    const programs = {
-      melody: [73, 65, 40, 11, 68, 56][v],
-      counter: 71,
-      bass: bass === 'soft' || (bass === 'auto' && style === '발라드') ? 32 : 33,
-      keys: style === '힙합' ? 4 : 0,
-      guitar: style === '록' ? 29 : 25,
-      pad: 48,
-      drums: 0,
-    };
+    const chords = opt.chords ?? harmony(files, key, { ...opt, direction: d }, v);
+    const programs = { ...d.programs };
+    let previousVoicing = [];
     const notes = [],
       sections = [];
     const enabled = (r) => !opt.manual || (opt.song ? opt.roles.includes(r) : $('use-' + r).checked);
@@ -257,12 +310,13 @@ const arrangementEngine = (() => {
       lastLead;
     for (let bar = 0; bar < length; bar += 2) {
       const phrase = opt.song?.[bar / 2];
-      const [title, energy] = phrase ? [phrase.title, phrase.energy] : section(bar, length);
+      const [title, baseEnergy] = phrase ? [phrase.title, phrase.energy] : section(bar, length);
+      const energy = phrase ? baseEnergy : clamp(baseEnergy + (d.drive - 0.5) * 0.16, 0.68, 1);
       sections.push(bar + 1 + ' ' + title);
       const lanes = files.flatMap((f) => f.phrases[bar / 2]);
       const pick = (filter, score) =>
         lanes.filter((l) => filter(l) && files[l.file].weight > 0).sort((a, b) => score(b) - score(a))[0];
-      const preferred = (v * 0.37) % 1; // phase offset for source rotation
+      const preferred = d.phase; // phase offset for source rotation
       const source = phrase
         ? phrase.lead
         : ((bar / 2) * files[0].weight + preferred) % 1 < files[0].weight
@@ -307,13 +361,9 @@ const arrangementEngine = (() => {
           (policy === 'auto' || +policy === l.file + 1),
         (l) => bias(l) + l.scores.Bass + 4 * (l.file === other) + 10 * (bassPolicy(l) === 'include'),
       );
-      if (
-        !notes.some((n) => n.role === 'melody') &&
-        lead &&
-        lead.program < 80 &&
-        ![0, 4, 25, 29, 32, 33, 48, 71].includes(lead.program)
-      )
-        programs.melody = lead.program;
+      const motifFile = lead?.file ?? source;
+      const motifs = files[motifFile].profile.motifs;
+      const motif = motifs[(Math.floor(bar / 4) + v) % motifs.length];
       for (let b = bar; b < Math.min(length, bar + 2); b++) {
         const chord = chords[b],
           base = b * 4;
@@ -329,12 +379,25 @@ const arrangementEngine = (() => {
           if (!enabled(role) || (phrase && !phrase.roles.includes(role))) return;
           if (phrase) {
             velocity *= 1 + ((phrase.endEnergy - energy) * (time - bar * 4)) / 8 / energy;
-            if (style === '재즈' && Math.abs((time % 1) - 0.5) < 0.08) time += 0.15;
+
             if (role === 'bass' && energy < 0.81 && !strong({ beat: time })) return;
           }
           // Retain microtiming while bringing both performances toward the same subdivision.
+          if (role === 'drums' && !d.drums) return;
+          const program = programs[role];
+          if (role === 'counter' || role === 'melody') {
+            const low = program === 42 ? 48 : program === 73 ? 61 : program >= 24 && program < 32 ? 52 : 55;
+            const high = program === 42 ? 71 : program >= 24 && program < 32 ? 79 : 86;
+            while (key > high) key -= 12;
+            while (key < low) key += 12;
+            if (program === 11 || program === 45) duration *= 0.78;
+            if (program >= 40 && program <= 44) duration *= 1.08;
+            velocity *= program >= 56 && program < 72 ? 0.91 : 1;
+          }
           const grid = Math.round(time * 4) / 4;
-          const aligned = time + (grid - time) * change * (style === '발라드' ? 0.35 : 0.75);
+          let aligned = time + (grid - time) * change * (1 - d.swing) * 0.62;
+          if (Math.abs((time % 1) - 0.5) < 0.05) aligned += d.swing * 0.155;
+          if (opt.meter === '3/4' || opt.meter === '6/8') aligned = time;
           const beat = Math.round(aligned * 960) / 960;
           if (beat >= base + 4) return;
           notes.push({
@@ -352,7 +415,45 @@ const arrangementEngine = (() => {
           });
         };
         const firstIndex = notes.length;
-        const leadNotes = pitchedOnsets(here(lead), -1);
+        let leadNotes = pitchedOnsets(here(lead), -1);
+        // Develop the source contour in alternating questions and answers.
+        if (lead && motif && change > 0.35 && ((b + v) % 3 === 1 || (change > 0.74 && b % 2))) {
+          const anchor = leadNotes[0]?.key ?? Math.round(lead.avg);
+          const stretch = change > 0.7 ? (b % 2 ? 0.75 : 1.25) : 1;
+          const sequence = (b % 2 ? d.shift : 0) * Math.round(change * 4);
+          const developed = motif.shape
+            .map((m, j) => ({
+              ...m,
+              beat: base + Math.round(m.time * stretch * 12) / 12,
+              beats: m.beats * stretch,
+              key:
+                anchor +
+                sequence +
+                Math.round(
+                  m.interval * (change > 0.75 && b % 2 ? -0.68 : 1 - change * clamp(d.leap / 16, 0.1, 0.45)),
+                ),
+              origin: { file: motifFile, label: motif.label },
+            }))
+            .filter((n) => n.beat < base + 3.8);
+          leadNotes = [
+            ...developed,
+            ...leadNotes.filter((n) => n.beat > developed.at(-1).beat + 0.35 && change < 0.78),
+          ];
+        }
+        if (change > 0.5 && leadNotes.length > 4)
+          leadNotes = leadNotes.filter((n, i) => !i || accent(n) || random() > change * 0.25);
+        if (change > 0.45 && leadNotes.length >= 2) {
+          const a = leadNotes[0],
+            b = leadNotes[1];
+          if (b.beat - a.beat > 0.8 && Math.abs(a.key - b.key) > 2)
+            leadNotes.splice(1, 0, {
+              ...a,
+              beat: (a.beat + b.beat) / 2,
+              beats: 0.27,
+              key: Math.round((a.key + b.key) / 2),
+              velocity: a.velocity * 0.83,
+            });
+        }
         if (phrase && leadNotes.length > 3 && energy < 0.7) {
           for (let k = leadNotes.length - 1; k > 0; k--)
             if (k % 2 && !accent(leadNotes[k])) leadNotes.splice(k, 1);
@@ -367,7 +468,9 @@ const arrangementEngine = (() => {
               (k) => -Math.abs(k - lastLead),
             );
           const transform = (i + b + v + (phrase?.variation || 0)) % 5 < change * 4;
-          if (transform && !accent(n)) target += v % 2 ? 2 : -2;
+          if (transform && !accent(n)) {
+            target += d.shift * (b % 2 ? 2 : -2);
+          }
           const clash = chord.some((t) => [1, 11].includes(pc(target - t)));
           const tones =
             accent(n) && (clash || !key.scale.includes(pc(target)) || strong(n) || transform)
@@ -377,11 +480,17 @@ const arrangementEngine = (() => {
                 : null;
           lastLead = tones ? nearest(target, tones, 60, 84) : target;
           const articulation = phrase ? 1 + change * (energy < 0.8 ? 0.25 : -0.15) : 1;
-          add('melody', n.beat, n.beats * articulation, lastLead, n.velocity, lead, n);
+          const onset =
+            transform && !accent(n) && n.beat % 1 > 0.15 ? n.beat + 0.125 * change * d.shift : n.beat;
+          add('melody', onset, n.beats * articulation, lastLead, n.velocity, n.origin || lead, n);
         }
-        if ((rich > 0 || opt.manual) && energy >= 0.8)
+        if ((rich > 0 || opt.manual) && energy >= 0.74 && (!minimal || energy > 0.9))
           for (const n of pitchedOnsets(here(counter), -1)) {
-            if (leadNotes.some((m) => Math.abs(m.beat - n.beat) < 0.19) && n.beat - base < 3) continue;
+            if (
+              leadNotes.some((m) => m.beat <= n.beat + 0.15 && m.beat + m.beats > n.beat) &&
+              (n.beat - base < 3 || contrast > 0.45)
+            )
+              continue;
             const tone = nearest(
               n.key + key.root - files[counter.file].key.root,
               accent(n) ? chord : key.scale,
@@ -402,8 +511,33 @@ const arrangementEngine = (() => {
               continue;
             add('counter', n.beat, Math.min(0.85, n.beats), tone, n.velocity, counter, n);
           }
-        const hits = here(drum);
-        if (phrase?.pulse && energy > 0.65) {
+        if (
+          counter &&
+          rich > 0 &&
+          energy >= 0.74 &&
+          (!minimal || energy > 0.9) &&
+          leadNotes.length &&
+          !notes.slice(firstIndex).some((n) => n.role === 'counter')
+        ) {
+          const tail = leadNotes.at(-1);
+          if (tail.beat + tail.beats <= base + 3) {
+            const answer = here(counter)[0];
+            if (answer)
+              add(
+                'counter',
+                base + 3,
+                0.68,
+                nearest(lastLead - 5, chord, 53, 73),
+                answer.velocity,
+                counter,
+                answer,
+              );
+          }
+        }
+        const hits = here(drum).filter(
+          (n) => n.key <= 40 || !change || random() > 0.35 * change * (1 - d.drive),
+        );
+        if (phrase?.pulse && energy > 0.65 && change > 0.22) {
           // Keep the shared kick and backbeat underneath local drum variations.
           for (const hit of phrase.pulse) {
             if (hits.some((n) => n.key === hit.key && Math.abs(n.beat - base - hit.time) < 0.18)) continue;
@@ -418,40 +552,38 @@ const arrangementEngine = (() => {
         )
           add('drums', base + 2.75, 0.22, 36, 88);
         const kicks = kickPattern;
-        const pulse =
-          style === '발라드'
-            ? [0, 2]
-            : style === '힙합'
-              ? [0, 1.5, 3]
-              : style === '록'
-                ? [0, 1, 2, 3]
-                : [0, 1.5, 2.5];
+        const pulse = opt.meter === '3/4' ? [0, 4 / 3, 8 / 3] : opt.meter === '6/8' ? [0, 2] : d.rhythm;
         const pattern = pitchedOnsets(here(backing), 1)
-          .filter((n, i) => i % (energy < 0.8 ? 3 : 2) === 0)
-          .slice(0, rich + 2);
-        const rhythm = pattern.length
-          ? pattern
-          : pulse.map((t) => ({ beat: base + t, velocity: 82, beats: 0.8 }));
-        const guitar = opt.manual
-          ? enabled('guitar') && (!enabled('keys') || style === '록')
-          : style === '록' || (style === '팝' && ((opt.instrumentVersion ?? v) % 3 === 0 || !opt.keys));
+          .filter((n, i) => i % Math.max(1, Math.round((1 - energy) * 5 + d.poly * 2)) === 0)
+          .slice(0, rich + 3);
+        const guitar = opt.manual ? enabled('guitar') && (!enabled('keys') || d.guitar) : d.guitar;
         const part = guitar ? 'guitar' : 'keys';
-        if (opt.manual || opt.keys || guitar)
+        const broken = d.broken && energy > 0.66;
+        const grid = broken && pulse.length < 3 && (!opt.meter || opt.meter === '4/4') ? [0, 1, 2, 3] : pulse;
+        const usePattern = pattern.length && (!broken || change < 0.4);
+        const rhythm = usePattern
+          ? pattern
+          : grid.map((t) => ({
+              beat: base + t,
+              velocity: 70 + d.strength * 21,
+              beats: broken ? 0.66 : 1 + d.hold * 0.4,
+            }));
+        if ((opt.manual || opt.keys || guitar) && (!minimal || !leadNotes.length || energy > 0.7))
           for (const [i, n] of rhythm.entries()) {
-            const tones = chord.map((k) => nearest(57, [k], 50, 66)).sort((a, b) => a - b);
-            if (phrase && style === '재즈') {
-              const degree = key.scale.indexOf(chord[0]);
-              tones.push(nearest(66, [key.scale[(degree + 6) % 7]], 61, 76));
-            }
-            for (const [j, k] of tones.entries()) {
-              if ((v + b) % 3 === 0 && i && j !== i % 3) continue;
+            const center = guitar ? 60 : 56;
+            const tones = chord.map((k, j) => nearest(previousVoicing[j] ?? center, [k], 50, 69));
+            previousVoicing = tones;
+            const sorted = [...tones].sort((a, b) => a - b);
+            if (guitar && i % 2) sorted.reverse();
+            for (const [j, k] of sorted.entries()) {
+              if (broken && j !== (i + b + v) % tones.length) continue;
               add(
                 part,
                 n.beat + (guitar ? j * 0.017 : 0),
-                Math.min(style === '발라드' ? 1.8 : 0.85, Math.max(0.36, n.beats)),
+                Math.min(broken ? 0.8 : d.acoustic > 0.45 ? 2.6 : 1.3, Math.max(0.32, n.beats)),
                 k,
                 n.velocity,
-                pattern.length ? backing : null,
+                usePattern ? backing : null,
                 n,
               );
             }
@@ -461,14 +593,17 @@ const arrangementEngine = (() => {
           (opt.manual && enabled('keys') && enabled('guitar')) ||
           (!opt.manual && rich === 2 && opt.keys && energy >= 0.84)
         ) {
-          for (const [i, t] of [0.5, 1.5, 3.5].entries()) {
+          for (const [i, t] of pulse
+            .map((t) => t + 0.5)
+            .filter((t) => t < 4)
+            .entries()) {
             if (rhythm.some((n) => Math.abs(n.beat - base - t) < 0.2)) continue;
             add(guitar ? 'keys' : 'guitar', base + t, 0.32, nearest(65, [chord[(i + b) % 3]], 56, 72), 68);
           }
         }
         if (
           (opt.manual && enabled('pad')) ||
-          (!opt.manual && (rich === 2 || (rich === 1 && (strings || energy >= 0.95 || !counter))))
+          (!opt.manual && !minimal && (rich === 2 || (rich === 1 && (strings || energy >= 0.95 || !counter))))
         )
           for (const k of chord.slice(0, 2)) {
             add(
@@ -487,16 +622,33 @@ const arrangementEngine = (() => {
                 continue;
               add('drums', n.beat, n.beats, n.key, n.velocity, n.origin || drum, n);
             }
-          else for (const t of [0, 1, 2, 3]) add('drums', base + t, 0.2, t % 2 ? 38 : 36, 80);
-          if (energy === 1 && rich > 0)
-            for (const t of [0.5, 1.5, 2.5, 3.5]) add('drums', base + t, 0.12, 42, 52);
+          if (hits.length && rich > 0 && energy > 0.88 && change > 0.35) {
+            const hat = hits.find((n) => [42, 44, 46, 51].includes(n.key));
+            if (hat)
+              for (const t of pulse)
+                if (!hits.some((n) => Math.abs(n.beat - base - t) < 0.12))
+                  add('drums', base + t, 0.12, hat.key, hat.velocity * 0.76, drum, hat);
+          }
         }
-        if (bass === 'off' || policy === 'none' || energy < 0.65) continue;
+        if (
+          bass === 'off' ||
+          (minimal && policy === 'auto' && bass === 'auto' && (change < 0.3 || energy < 0.9)) ||
+          policy === 'none' ||
+          energy < 0.65
+        )
+          continue;
         const riff = pitchedOnsets(here(low), 1);
-        const attacks =
-          riff.length || (kicks.length && policy === 'auto')
-            ? [...riff, ...kicks]
-            : pulse.slice(0, 2).map((t) => ({ beat: base + t }));
+        let attacks = [...riff, ...(policy === 'auto' ? kicks : [])];
+        const walking = d.walking && change > 0.32 && energy > 0.75 && policy === 'auto';
+        if (walking || !attacks.length || (d.sustain && change > 0.5)) {
+          const times =
+            policy === 'simple' || d.sustain
+              ? [0]
+              : walking && (!opt.meter || opt.meter === '4/4')
+                ? [0, 1, 2, 3]
+                : pulse.slice(0, 2 + rich);
+          attacks = times.map((t) => ({ beat: base + t, beats: d.sustain ? 2.65 : 0.86 }));
+        }
         let previous = -1,
           priorPitch;
         if (!attacks.some((n) => n.beat - base < 0.09)) attacks.push({ beat: base });
@@ -507,7 +659,13 @@ const arrangementEngine = (() => {
           if (fromBass) priorPitch = n.key;
           const next = chords[b + 1]?.[0];
           const passing = n.beat - base >= 3.4 && next !== undefined && change > 0.35;
-          const tones = strong(n) ? [chord[0]] : passing ? [pc(next - 1)] : [chord[0], chord[2]];
+          const tones = strong(n)
+            ? [chord[0]]
+            : walking || (broken && change > 0.52 && !fromBass)
+              ? [chord[n.beat - base < 2 ? 1 : 2]]
+              : passing
+                ? [pc(next - 1)]
+                : [chord[0], chord[2]];
           const pitch = best(
             pitches.filter((k) => k >= 28 && k <= 46 && tones.includes(pc(k))),
             (k) =>
@@ -520,7 +678,7 @@ const arrangementEngine = (() => {
           add(
             'bass',
             n.beat,
-            Math.min(1.45, n.beats || 1.15),
+            Math.min(d.sustain ? 2.7 : programs.bass >= 36 ? 0.75 : 1.45, n.beats || 1.15),
             pitch,
             (n.velocity || 90) * (bass === 'strong' ? 1.22 : bass === 'soft' ? 0.8 : 1),
             fromBass ? low : kicks.includes(n) ? n.origin || drum : null,
@@ -558,7 +716,8 @@ const arrangementEngine = (() => {
       length,
       bpm: opt.bpm,
       ppqn: 960,
-      score: evaluate(clean, chords, files, opt),
+      seed: v,
+      score: evaluate(clean, chords, files, { ...opt, direction: d }) + musicalProfile.performance(clean),
     };
   }
   function evaluate(notes, chords, files, opt) {
@@ -583,7 +742,10 @@ const arrangementEngine = (() => {
     const metrics = {
       harmony: mean(melody, (n) => (fits(n) ? 1 : accent(n) ? 0 : 0.75)),
       bassFit: bass.length ? mean(bass, (n) => Number(fits(n))) : 1,
-      pulse: mean(notes, (n) => 1 - Math.abs(n.beat * 4 - Math.round(n.beat * 4))),
+      pulse: mean(notes, (n) => {
+        const grid = opt.meter === '3/4' || opt.meter === '6/8' || opt.direction?.swing > 0.4 ? 3 : 4;
+        return 1 - Math.abs(n.beat * grid - Math.round(n.beat * grid));
+      }),
       separation: 1 - crowded / (pitched.length || 1),
       continuity: mean(melody, (n, i) => (i ? 1 - Math.min(1, Math.abs(n.key - melody[i - 1].key) / 12) : 1)),
       balance: 1 - Math.abs(ratio - files[0].weight),
@@ -594,7 +756,7 @@ const arrangementEngine = (() => {
     };
     return sum(Object.values(metrics), (x) => x);
   }
-  function arrange() {
+  function arrange(seed = 0, prior = null) {
     const length = lengthOf('rewrite');
     const files = modes.rewrite.map((c, i) => analyze(c, i, length));
     const weight = $('balance').valueAsNumber / 100;
@@ -607,14 +769,7 @@ const arrangementEngine = (() => {
       );
     }
     const bpm = selectedBpm('rewrite');
-    const style =
-      $('styleChoice').value === '자동'
-        ? bpm < 90
-          ? '발라드'
-          : bpm > 135
-            ? '록'
-            : '팝'
-        : $('styleChoice').value;
+    const style = $('styleChoice').value;
     const opt = {
       length,
       bpm,
@@ -623,9 +778,10 @@ const arrangementEngine = (() => {
       change: $('changeAmount').valueAsNumber / 100,
       rich: $('rich').selectedIndex,
       manual: $('manualParts').checked,
+      roles: Object.keys(channels).filter((r) => $('use-' + r).checked),
       keys: $('keyboard').checked,
     };
-    const candidates = Array.from({ length: 6 }, (_, v) => compose(files, opt, v))
+    const candidates = Array.from({ length: 6 }, (_, v) => compose(files, opt, seed + v))
       .filter((c) => c.notes.length)
       .sort((a, b) => b.score - a.score);
     if (!candidates.length) throw Error('연주할 파트가 없습니다. 구성이나 구간을 바꿔 주세요.');
@@ -642,14 +798,19 @@ const arrangementEngine = (() => {
           f.report.join('\n'),
       )
       .join('\n');
-    const versions = [],
-      seen = new Set();
-    for (const c of candidates) {
-      const id = JSON.stringify(c.notes.map((n) => [n.role, n.beat, n.key, n.beats]));
-      if (seen.has(id)) continue;
-      seen.add(id);
-      versions.push(c);
-      if (versions.length === 3) break;
+    const versions = [];
+    const fingerprints = prior ? [musicalProfile.fingerprint(prior)] : [];
+    for (const c of candidates) c.fingerprint = musicalProfile.fingerprint(c);
+    while (candidates.length && versions.length < 3) {
+      const difference = (c) =>
+        Math.max(0, ...fingerprints.map((f) => musicalProfile.similarity(c.fingerprint, f)));
+      const rank = (c) => c.score - 1.7 * difference(c);
+      candidates.sort((a, b) => rank(b) - rank(a));
+      const index = candidates.findIndex((c) => difference(c) < 0.94);
+      if (index < 0 && versions.length) break;
+      const chosen = candidates.splice(Math.max(0, index), 1)[0];
+      versions.push(chosen);
+      fingerprints.push(chosen.fingerprint);
     }
     return versions;
   }

@@ -12,7 +12,7 @@
   const status = (text) => ($('songStatus').textContent = text);
   const clock = (seconds) =>
     Math.floor(Math.round(seconds) / 60) + ':' + String(Math.round(seconds) % 60).padStart(2, '0');
-  const seconds = (bar) => (bar * 240) / result.bpm;
+  const seconds = (bar) => (bar * 240 * result.factor) / result.bpm;
   const current = () => result.sections[selected];
   const songLevel = (role) => mixer.level(role) * (result?.trim[role] ?? 1);
   const mixer = createMixer(
@@ -45,7 +45,7 @@
     position = time;
     $('songSeek').value = time;
     $('songClock').textContent = clock(time) + ' / ' + clock(seconds(result.length));
-    const bar = Math.floor((time * result.bpm) / 240);
+    const bar = Math.floor((time * result.bpm) / (240*result.factor));
     if (lastBar === bar) return;
     lastBar = bar;
     [...$('timeline').children].forEach((button, i) => {
@@ -61,7 +61,7 @@
     const to = seconds(local ? current().end : result.length);
     if (from >= to) from = local ? seconds(current().start) : 0;
     update(from);
-    const rate = 60 / result.bpm;
+    const rate = 60 * result.factor / result.bpm;
     const timed = result.notes.map((n) => ({ ...n, start: n.beat * rate, duration: n.beats * rate }));
     player.play(timed, from, to, () => local && $('loopSection').checked, seconds(current().start));
   }
@@ -95,7 +95,7 @@
   };
   $('songMidi').onclick = () =>
     downloadMidi(
-      midiBytes(result.notes, result.bpm, result.length, 960, result.sections),
+      midiBytes(result.notes, result.bpm, result.length, 960, result.sections,result.meter),
       'midi-room-song.mid',
     );
 
@@ -139,7 +139,7 @@
       clock(seconds(result.length)),
       result.length + '마디',
       result.bpm + ' BPM',
-      '4/4',
+      result.meter,
       result.key,
       result.style,
     ].join(' · ');
@@ -302,7 +302,7 @@
           mixer.reset();
           $('loopSection').checked = false;
         }
-        seed = result.version + 1;
+        seed += 3;
         display();
         status(edit ? '선택한 구간을 다시 만들었습니다.' : '세 가지 편곡을 비교해 완성곡을 선택했습니다.');
       };
@@ -310,6 +310,7 @@
         inputs,
         options: config,
         seed,
+        prior: !edit&&result?musicalProfile.fingerprint(result):null,
         previous: edit ? result : null,
         target: edit ? selected : null,
       });
@@ -357,7 +358,7 @@
         header.setUint16(i, n, true);
       const chunks = [header.buffer];
       const masterVolume = +$('mixVolume').value * 0.0065;
-      const beat = 60 / result.bpm;
+      const beat = 60 * result.factor / result.bpm;
       for (let start = 0; start < frames; start += rate * 10) {
         if (renderJob !== job) return;
         status('WAV 변환 중 · ' + Math.floor((100 * start) / frames) + '%');

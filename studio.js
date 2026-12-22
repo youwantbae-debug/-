@@ -89,6 +89,8 @@ $('balance').oninput = () => {
 };
 
 $('redoClip').onclick = () => {
+  priorClip=rewriteResult;
+  clipSeed+=6;
   invalidateRewrite();
   $('rewritePlay').click();
 };

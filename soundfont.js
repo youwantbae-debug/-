@@ -57,8 +57,8 @@ function readSoundFont(bytes, context) {
     buffers.set(id, result);
     return result;
   }
-  function play(note, time, destination) {
-    const regions = presets.get(note.channel === 9 ? 128 * 128 : note.program ?? 0) || [];
+  function play(note, time, destination, fallback=false) {
+    const regions = presets.get((note.channel===9?128*128:0)+(note.program??0)) || [];
     const sources = [];
     for (const z of regions) {
       const range = z[43] ?? 0x7f00;
@@ -98,6 +98,10 @@ function readSoundFont(bytes, context) {
       src.start(time);
       src.stop(time + d + release);
       sources.push(src);
+    }
+    if (!sources.length && !fallback) {
+      const program = ({bass:33,guitar:25,pad:48,counter:11,melody:73})[note.role] ?? 0;
+      return play({...note,program,velocity:Math.max(1,Math.round(note.velocity*.72))},time,destination,true);
     }
     return sources;
   }

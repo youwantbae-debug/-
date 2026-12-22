@@ -1,5 +1,5 @@
 'use strict';
-importScripts('./arrange.js');
+importScripts('./musical-profile.js', './arrange.js');
 const { channels, analyzeTracks, compose, harmony, scales, triadsFor, chordName, nearest, clamp, mean } =
   arrangementEngine;
 const progress = (message) => postMessage({ message });
@@ -131,23 +131,31 @@ function settings(files, options) {
   files[0].weight = w;
   files[1].weight = 1 - w;
   const average = (field) => files.reduce((total, f) => total + f.summary[field] * f.weight, 0);
-  const bpm = options.bpm || clamp(Math.round(average('bpm')), 55, 185);
+  const meters = unique(files[w >= 0.5 ? 0 : 1].summary.meters);
+  const meter = meters.length === 1 && ['3/4', '6/8'].includes(meters[0]) ? meters[0] : '4/4';
+  const factor = meter === '4/4' ? 1 : 0.75;
+  const rates = files.map((f) => f.summary.bpm * factor);
+  const slow = rates[0] < rates[1] ? 0 : 1;
+  if (rates[1 - slow] > 1.75 * rates[slow] && rates[slow] < 92 && w > 0 && w < 1) rates[slow] *= 2;
+  const bpm = options.bpm || clamp(Math.round(w * rates[0] + (1 - w) * rates[1]), 55, 185);
   const seconds = options.seconds || clamp(average('seconds'), 60, 240);
-  const length = Math.max(6, Math.round((seconds * bpm) / 480) * 2);
-  const style = options.style === '자동' ? (bpm < 85 ? '발라드' : bpm > 132 ? '록' : '팝') : options.style;
+  const length = Math.max(6, Math.round((seconds * bpm) / (480 * factor)) * 2);
+  const style = options.style;
   const key = options.keyIndex < 0 ? files[w >= 0.5 ? 0 : 1].key : scales[options.keyIndex];
-  return { ...options, bpm, length, style, key, keys: true };
+  return { ...options, bpm, length, style, key, keys: true, meter, factor };
 }
 
 // Allocate whole two-bar phrases. Longer choruses get the spare phrases.
 function form(files, opt) {
-  const { length, style } = opt;
+  const { length, style, direction: d } = opt;
   const hook = files.some((f) => f.weight > 0 && f.summary.repeats > 1);
   const titles = length === 6 ? ['Intro'] : ['Intro', 'Verse 1'];
-  if (length >= 32 && (hook || style === '팝' || style === '록')) titles.push('Pre-Chorus');
+  if (length >= 32 && ((hook && d.phase * d.change < 0.58) || d.drive > 0.65 || style === '록'))
+    titles.push('Pre-Chorus');
   titles.push('Chorus');
   if (length >= 40) titles.push('Verse 2');
-  if (length >= 56 || (length >= 36 && style === '재즈')) titles.push('Bridge');
+  if (length >= 56 || (length >= 36 && (style === '재즈' || d.complexity + d.change * d.phase > 0.55)))
+    titles.push('Bridge');
   if (length >= 32) titles.push('Final Chorus');
   titles.push('Outro');
   const energy = {
@@ -162,7 +170,7 @@ function form(files, opt) {
   };
   const list = titles.map((title) => ({
     title,
-    energy: energy[title],
+    energy: clamp(energy[title] + (d.drive - 0.5) * 0.09 + (d.phase - 0.5) * d.change * 0.12, 0.48, 1),
     size: 2,
     weight: ['Intro', 'Outro'].includes(title)
       ? 1
@@ -201,7 +209,7 @@ function chooseBlock(f, s, used, variant, offset) {
 }
 
 function blueprint(files, opt, v, previous, target) {
-  const sections = form(files, opt);
+  const sections = previous ? previous.sections.map((s) => ({ ...s })) : form(files, opt);
   const used = files.map(() => new Map());
   const mapped = files.map((f) => ({ ...f, phrases: [], hist: [], progression: [] }));
   const song = [];
@@ -302,7 +310,8 @@ function blueprint(files, opt, v, previous, target) {
 function connect(notes, plan, opt, previous, target, programs) {
   const { sections, chords } = plan;
   const allowed = (role) => opt.roles.includes(role);
-  const enabled = (r) => allowed(r) && (r !== 'bass' || opt.bass !== 'off');
+  const enabled = (r) =>
+    allowed(r) && (r !== 'drums' || opt.direction.drums) && (r !== 'bass' || opt.bass !== 'off');
 
   const add = (role, beat, beats, key, velocity, source) => {
     if (enabled(role))
@@ -434,7 +443,7 @@ function connect(notes, plan, opt, previous, target, programs) {
       remove((n) => n.beat >= end - 4);
       const tonic = chords.at(-1);
       add('melody', end - 4, 3.5, nearest(line(s).at(-1)?.key || 68, [tonic[0]], 60, 80), 73, '종지');
-      const role = ['keys', 'guitar', 'pad'].find(enabled);
+      const role = (opt.direction.guitar ? ['guitar', 'keys', 'pad'] : ['keys', 'guitar', 'pad']).find(enabled);
       if (role) for (const k of tonic) add(role, end - 4, 3.75, nearest(57, [k], 50, 66), 60, '종지');
       if (!role && !enabled('melody')) {
         if (enabled('counter')) add('counter', end - 4, 3.5, nearest(64, [tonic[0]], 56, 74), 65, '종지');
@@ -482,8 +491,15 @@ function quality(result, plan, opt) {
   return result.score + transitions / (lines.length - 1) + unity + 0.4 * arc + 0.5 * participation;
 }
 function generate(files, opt, v, previous, target) {
-  const plan = blueprint(files, opt, v, previous, target);
   const instrumentVersion = previous?.instrumentVersion ?? v;
+  const direction = musicalProfile.direction(files, opt, v);
+  if (previous) {
+    const stable = musicalProfile.direction(files, opt, instrumentVersion);
+    direction.guitar = stable.guitar;
+    direction.programs = stable.programs;
+  }
+  opt = { ...opt, direction };
+  const plan = blueprint(files, opt, v, previous, target);
   const result = compose(
     plan.mapped,
     {
@@ -493,7 +509,7 @@ function generate(files, opt, v, previous, target) {
       chords: plan.chords,
       finish: (notes, chords, programs) => connect(notes, plan, opt, previous, target, programs),
     },
-    v % 6,
+    v,
   );
   if (!result.notes.length) throw Error('선택한 악기로 연주할 소재가 없어요.');
   const score = quality(result, plan, opt);
@@ -535,13 +551,15 @@ function generate(files, opt, v, previous, target) {
     key: opt.key.name,
     style: opt.style,
     version: v,
+    meter: opt.meter,
+    factor: opt.factor,
     instrumentVersion,
     files: files.map((f) => f.summary),
   };
 }
 self.onmessage = ({ data }) => {
   try {
-    const { inputs, options, previous, target, seed } = data;
+    const { inputs, options, previous, target, seed, prior } = data;
     const files = inputs.map((x, i) => {
       progress('파일 ' + (i + 1) + ' · 전체 트랙과 반복 음형 분석');
       return inspect(x, i);
@@ -552,7 +570,10 @@ self.onmessage = ({ data }) => {
     for (let i = 0; i < 3; i++) {
       progress('편곡 및 연결 평가 · ' + (i + 1) + ' / 3');
       const result = generate(files, opt, seed + i, previous, target);
-      if (result && (!best || result.score > best.score)) best = result;
+      if (!result) continue;
+      const similarity = musicalProfile.similarity(prior, musicalProfile.fingerprint(result));
+      const rank = result.score - 1.5 * similarity - (similarity > 0.88 ? 4 : 0);
+      if (!best || rank > best.rank) best = { ...result, rank };
     }
     if (!best) throw Error('현재 소재로 다른 편곡을 찾지 못했어요. 악기 구성을 늘려 보세요.');
     postMessage({ result: best });
