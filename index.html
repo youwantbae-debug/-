@@ -35,12 +35,12 @@
     <div id="welcome">
       <div id="historyBox" hidden><div class="pageTop"><h3>최근 검색</h3><button id="clearHistory">전체 삭제</button></div><div class="tools" id="historyItems"></div></div>
       <div class="exploreHero"><div><h3>새로운 음악 발견</h3><p>다양한 아티스트의 곡을 iTunes에서 찾아보세요.</p>
-      <button id="surprise" class="primary">다른 아티스트 만나기</button></div><div class="disc" aria-hidden="true"><i data-icon="wave"></i></div></div>
+      <button id="surprise" class="primary">아티스트 둘러보기</button></div><div class="disc" aria-hidden="true"><i data-icon="wave"></i></div></div>
       <h3>장르별 탐색</h3><div id="genres" class="tools"></div>
-      <h3>아티스트별 탐색</h3><div id="artists" class="tools"></div>
+      <div id="artistBar" class="pageTop"><h3>아티스트별 탐색</h3><button id="refreshArtists">새 아티스트</button></div><p id="artistStatus" role="status"></p><div id="artists" class="tools"></div>
       <div id="recentBox" hidden><div class="pageTop"><h3>최근 본 음악</h3><button id="clearViews">기록 삭제</button></div><div id="recentRows"></div></div>
     </div>
-    <div id="matches"></div>
+    <div id="matches"></div><div id="genreFooter" hidden><button id="appendGenre">더 보기</button><p role="status" id="appendStatus"></p></div>
   </div>
   <div id="favorites" class="catalog" hidden>
     <div class="pageTop"><h2>라이브러리</h2><button id="addList">＋ 플레이리스트</button></div>

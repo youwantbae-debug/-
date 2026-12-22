@@ -189,6 +189,7 @@ const itunes = (() => {
       id: String(row.trackId),
       title: string(row.trackName),
       artist: string(row.artistName),
+      artistId: Number.isSafeInteger(row.artistId) && row.artistId > 0 ? String(row.artistId) : '',
       album: string(row.collectionName),
       genre: string(row.primaryGenreName),
       duration:
@@ -200,11 +201,11 @@ const itunes = (() => {
     };
   }
   return {
-    search(term, attribute) {
+    search(term, attribute, limit = 30) {
       return request('search', {
         media: 'music',
         entity: 'song',
-        limit: 30,
+        limit: limit === 200 ? 200 : 30,
         term,
         ...(attribute ? { attribute } : {}),
       });

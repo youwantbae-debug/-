@@ -279,3 +279,32 @@ body:has(dialog[open]) {
 #genreBar[hidden] {
   display: none;
 }
+#artistBar {
+  margin-top: 28px;
+  scroll-margin-top: 120px;
+  flex-wrap: wrap;
+}
+#artistStatus,
+#appendStatus {
+  font-size: 13px;
+  color: inherit;
+  opacity: 0.8;
+}
+#artists button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-height: 44px;
+}
+#genreFooter {
+  text-align: center;
+  padding-block: 16px;
+}
+#appendGenre {
+  min-height: 44px;
+  min-width: 150px;
+}
+#matches .trackLine {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}

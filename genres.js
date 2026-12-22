@@ -123,84 +123,204 @@ const genreExplorer = (() => {
     return sessions.get(label);
   }
   function describe(t) {
-    const artist = norm(t.artist).split(/ feat\.|featuring|feat\./)[0];
+    const artist = t.artistId || norm(t.artist);
+    const title = t.title.replace(
+      /\s*(?:[-–—]|\(|\[)\s*[^()\[\]]*(?:remaster|reissue|anniversary edition).*$/i,
+      '',
+    );
     return {
+      track: t,
       artist,
       album: norm(t.album),
       decade: t.released?.slice(0, 3),
       genre: norm(t.genre),
-      song: artist + '|' + norm(t.title.replace(/\s*[(\[][^)\]]*remaster[^)\]]*[)\]]/gi, '')),
+      song: artist + '|' + norm(title || t.title),
     };
   }
-  // Greedily balance this page and previously exposed artists, albums and eras.
-  function choose(s) {
-    const pool = [...s.pool.values()].map(({ track }) => ({ track, ...describe(track) }));
-    const used = new Set(),
-      counts = new Map(),
-      ids = [];
+  // Score a tentative selection before spending a second request. Commit only once.
+  function select(s, limit, previous) {
+    const pool = [...s.pool.values()].map((r) => r.item);
+    const counts = new Map(),
+      songs = new Set(),
+      selected = [];
     const keys = ['artist', 'album', 'decade', 'genre'];
-    while (ids.length < 10) {
+    function count(item) {
+      for (const k of keys)
+        if (item[k]) {
+          const key = k + ':' + item[k];
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+    }
+    for (const item of previous) count(item);
+    while (selected.length < limit) {
       let best,
         score = Infinity;
       for (const item of pool) {
-        if (
-          (s.counts.get('artist:' + item.artist) || 0) >= 2 ||
-          s.seen.has(item.track.id) ||
-          s.songs.has(item.song) ||
-          used.has(item.artist) ||
-          (item.album && used.has('album:' + item.album))
-        )
-          continue;
-        let cost = 0;
-        keys.forEach((k, i) => {
+        if (songs.has(item.song)) continue;
+        const n = counts.get('artist:' + item.artist) || 0;
+        if (n >= 5) continue;
+        let cost = n * 10000;
+        for (const k of keys) {
           const key = k + ':' + item[k];
-          cost += item[k] ? (counts.get(key) || 0) * 3 + (s.counts.get(key) || 0) * [6, 4, 1, 1][i] : 2;
-        });
+          cost += item[k] ? (counts.get(key) || 0) * (k === 'album' ? 100 : 2) + (s.counts.get(key) || 0) : 3;
+        }
         if (cost < score) {
-          score = cost;
           best = item;
+          score = cost;
         }
       }
       if (!best) break;
-      ids.push(best.track.id);
-      s.seen.add(best.track.id);
-      s.songs.add(best.song);
-      used.add(best.artist);
-      if (best.album) used.add('album:' + best.album);
-      for (const k of keys)
-        if (best[k]) {
-          const key = k + ':' + best[k];
-          for (const map of [counts, s.counts]) map.set(key, (map.get(key) || 0) + 1);
-        }
+      songs.add(best.song);
+      selected.push(best);
+      count(best);
     }
-    for (const [id, { track }] of s.pool)
-      if (
-        (s.counts.get('artist:' + describe(track).artist) || 0) >= 2 ||
-        s.seen.has(id) ||
-        s.songs.has(describe(track).song)
-      )
-        s.pool.delete(id);
-    return ids;
+    return selected;
   }
-  async function next(label, search) {
-    const s = session(label);
+  async function next(label, search, append = false) {
+    const s = session(label),
+      limit = append ? 30 : 60;
+    const previous = append ? s.previous || [] : [];
     for (const [id, row] of s.pool) if (row.expires <= Date.now()) s.pool.delete(id);
-    const artists = new Set([...s.pool.values()].map((r) => norm(r.track.artist)));
-    if (artists.size < 5 && Date.now() >= s.until) {
-      const term = s.terms[s.index];
-      const rows = await search(term);
+    let selected = select(s, limit, previous),
+      warning = '';
+    const stats = { received: 0, wrongGenre: 0, added: 0 };
+    for (let attempt = 0; attempt < 2 && Date.now() >= s.until; attempt++) {
+      if (selected.length === limit && new Set(selected.map((x) => x.artist)).size >= limit / 3) break;
+      let rows;
+      try {
+        rows = await search(s.terms[s.index]);
+      } catch (e) {
+        if (!selected.length) throw e;
+        warning = e.message;
+        break;
+      }
       s.index = (s.index + 1) % s.terms.length;
       if (!s.index) s.until = Date.now() + 60000;
-      for (const track of rows)
-        if (track.artist && track.title && s.genres.has(norm(track.genre)) && !s.seen.has(track.id))
-          s.pool.set(track.id, { track, expires: Date.now() + 60000 });
+      stats.received += rows.length;
+      for (const track of rows) {
+        if (!s.genres.has(norm(track.genre))) {
+          stats.wrongGenre++;
+          continue;
+        }
+        if (!track.artist || !track.title || s.seen.has(track.id) || s.pool.has(track.id)) continue;
+        const item = describe(track);
+        if (!s.songs.has(item.song)) s.pool.set(track.id, { item, expires: Date.now() + 60000 });
+      }
+      selected = select(s, limit, previous);
     }
-    const ids = choose(s);
-    if (ids.length) s.last = ids;
-    return { ids, exhausted: Date.now() < s.until && !s.pool.size };
+    for (const item of selected) {
+      s.seen.add(item.track.id);
+      s.songs.add(item.song);
+      for (const k of ['artist', 'album', 'genre', 'decade']) {
+        const key = k + ':' + item[k];
+        s.counts.set(key, (s.counts.get(key) || 0) + 1);
+      }
+    }
+    for (const [id, row] of s.pool) if (s.songs.has(row.item.song)) s.pool.delete(id);
+    const ids = selected.map((x) => x.track.id);
+    if (ids.length) {
+      s.previous = previous.concat(selected);
+      s.last = s.previous.map((x) => x.track.id);
+    }
+    stats.added = ids.length;
+    return { ids, stats, warning, exhausted: Date.now() < s.until };
+  }
+  // Artist discovery uses real song credits. Rotate terms across genres and languages.
+  const terms = [
+    'K-Pop',
+    'Jazz',
+    'Latin',
+    'J-Pop',
+    'Afrobeats',
+    'Indie Rock',
+    'Soul',
+    '한국',
+    'Bossa Nova',
+    'Classical',
+    'Hip-Hop',
+    'Electronic',
+    'Folk',
+    'Reggae',
+    'Country',
+    'Blues',
+    'Metal',
+    '한국 발라드',
+    'Bollywood',
+    'Cantopop',
+    'French Pop',
+    'Mandopop',
+    ...Object.values(categories).flat(),
+  ];
+  const rotation = [...new Set(terms)];
+  // Shuffle search terms without replacement so adjacent subgenres don't dominate.
+  for (let i = rotation.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rotation[i], rotation[j]] = [rotation[j], rotation[i]];
+  }
+  let cursor = 0,
+    until = 0;
+  const shown = new Set(),
+    names = new Set(),
+    supply = new Map();
+  async function artists(search) {
+    let warning = '';
+    for (const [id, x] of supply) if (x.expires <= Date.now() || names.has(x.name)) supply.delete(id);
+    for (let i = 0; i < 2 && Date.now() >= until; i++) {
+      if (
+        new Set([...supply.values()].map((x) => x.name)).size >= 30 &&
+        (i > 0 || new Set([...supply.values()].map((x) => x.genre)).size >= 3)
+      )
+        break;
+      const term = rotation[cursor % rotation.length];
+      let rows;
+      try {
+        rows = await search(term);
+      } catch (e) {
+        if (!supply.size) throw e;
+        warning = e.message;
+        break;
+      }
+      cursor++;
+      if (cursor % rotation.length === 0) until = Date.now() + 60000;
+      for (const track of rows) {
+        const id = track.artistId,
+          name = norm(track.artist);
+        if (!id || !name || shown.has(id) || names.has(name) || supply.has(id)) continue;
+        supply.set(id, {
+          id,
+          name,
+          artist: track.artist,
+          genre: track.genre,
+          decade: track.released?.slice(0, 3),
+          expires: Date.now() + 60000,
+        });
+      }
+    }
+    const items = [],
+      counts = new Map();
+    while (items.length < 30) {
+      let best,
+        min = Infinity;
+      for (const x of supply.values()) {
+        if (names.has(x.name)) continue;
+        const cost = (counts.get(x.genre) || 0) * 2 + (counts.get(x.decade) || 0);
+        if (cost < min) {
+          best = x;
+          min = cost;
+        }
+      }
+      if (!best) break;
+      for (const key of [best.genre, best.decade]) counts.set(key, (counts.get(key) || 0) + 1);
+      items.push(best);
+      shown.add(best.id);
+      names.add(best.name);
+      supply.delete(best.id);
+    }
+    return { items, warning };
   }
   return {
     labels: Object.keys(categories),
+    artists,
     next,
     last: (label) => session(label).last,
     retained: () => [...sessions.values()].flatMap((s) => [...s.pool.keys(), ...(s.last || [])]),
