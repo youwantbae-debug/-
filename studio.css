@@ -627,3 +627,11 @@ footer .shell {
 #rewritePanel:has(#clipResult:not([hidden])) h2 {
   margin-bottom: 0;
 }
+
+#compat { margin: 24px 0; overflow-wrap: anywhere; }
+#compat .row { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0; }
+#compat label, #compat input { min-width:0; max-width:100%; }
+#compat input { display:block; width:240px; padding:8px 0; }
+#compat article { padding:20px 0; border-top:1px solid #383838; }
+#compat article p { white-space:pre-line; line-height:1.6; }
+#compat details { margin-top:14px; }

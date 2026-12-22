@@ -63,7 +63,7 @@
   }
   const controls = () =>
     [...document.querySelectorAll('#studio input[id],#studio select[id],#mixVolume')].filter(
-      (n) => !['projectTitle', 'songSeek', 'clipSeek'].includes(n.id),
+      (n) => !n.closest('#compat') && !['projectTitle', 'songSeek', 'clipSeek'].includes(n.id),
     );
   const values = (items) => Array.from(items, (n) => (n.type === 'checkbox' ? n.checked : n.value));
   const assign = (items, data) =>

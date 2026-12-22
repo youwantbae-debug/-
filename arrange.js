@@ -74,17 +74,20 @@ const arrangementEngine = (() => {
     crop(choice.track(), start, '', length);
     return analyzeTracks(parts[file].tracks, file, length, start, choice.track());
   }
+  function instrumentGroups(track) {
+    const groups = new Map();
+    for (const n of track.notes) {
+      const id = n.channel + '-' + n.program;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(n);
+    }
+    return [...groups.values()];
+  }
   function analyzeTracks(tracks, file, length, start = 1, preferred = null) {
     const lanes = [],
       report = [];
     for (const track of tracks) {
-      const groups = new Map();
-      for (const n of track.notes) {
-        const id = n.channel + '-' + n.program;
-        if (!groups.has(id)) groups.set(id, []);
-        groups.get(id).push(n);
-      }
-      for (const all of groups.values()) {
+      for (const all of instrumentGroups(track)) {
         const info = classify(all, track.name, Math.max(1, track.endBeat / 4));
         const label = '파일 ' + (file + 1) + ' · ' + track.name;
         report.push(
@@ -132,9 +135,7 @@ const arrangementEngine = (() => {
           }
         }
       }
-    const key = best(scales, (s) =>
-      sum(hist, (h) => sum(s.scale, (k) => h[k] * (k === s.root ? 1.22 : k === s.scale[4] ? 1.09 : 1))),
-    );
+    const key = estimateKey(hist);
     // Index by phrase once, including sustained notes crossing a boundary.
     const phrases = Array.from({ length: Math.ceil(length / 2) }, () => []);
     for (const lane of lanes) {
@@ -164,10 +165,7 @@ const arrangementEngine = (() => {
         phrases[i].push({ ...lane, ...info, notes });
       }
     }
-    const progression = hist.map((h) => {
-      if (!h.some(Boolean)) return null;
-      return best(triadsFor(key), (t) => h[t[0]] * 1.12 + h[t[1]] + h[t[2]]);
-    });
+    const progression = estimateChords(hist, key);
     const profile = musicalProfile.extract(
       lanes.map((l) => ({ ...l, ...classify(l.notes, l.track.name, length) })),
       hist,
@@ -185,6 +183,17 @@ const arrangementEngine = (() => {
       name: names[root] + (i ? '단조' : '장조'),
     })),
   );
+  function estimateChords(hist, key) {
+    return hist.map((h) => {
+      if (!h.some(Boolean)) return null;
+      return best(triadsFor(key), (t) => h[t[0]] * 1.12 + h[t[1]] + h[t[2]]);
+    });
+  }
+  function estimateKey(hist) {
+    return best(scales, (s) =>
+      sum(hist, (h) => sum(s.scale, (k) => h[k] * (k === s.root ? 1.22 : k === s.scale[4] ? 1.09 : 1))),
+    );
+  }
   function chordName(t) {
     if (!t) return '–';
     const third = pc(t[1] - t[0]);
@@ -896,6 +905,10 @@ const arrangementEngine = (() => {
     channels,
     arrange,
     analyzeTracks,
+    estimateKey,
+    estimateChords,
+    classify,
+    instrumentGroups,
     compose,
     harmony,
     scales,
