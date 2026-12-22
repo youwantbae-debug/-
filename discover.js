@@ -245,6 +245,7 @@
           dialog.close();
           if (document.body.dataset.space !== 'discover')
             document.querySelector('#spaces a[href="#discover"]').click();
+          $('normalMode').click();
           query(t.artist, 'artistTerm');
         }),
       );
@@ -375,8 +376,22 @@
     return entry.ids.map((id) => catalog.get(id));
   }
   const exploreRows = (term) => fetchRows(term, '', 200);
+  const moodIds = new Set();
+  window.moodLibrary = {
+    known: () => [...catalog.values()],
+    render: (t) => {
+      catalog.set(t.id, t);
+      moodIds.add(t.id);
+      return render(t.id);
+    },
+    updateHearts,
+    reset: () => moodIds.clear(),
+    explore: (term) => fetchRows(term, '', 200),
+    find: (term) => fetchRows(term, '', 30),
+  };
   function pruneCatalog() {
     const keep = new Set([
+      ...moodIds,
       ...genreExplorer.retained(),
       ...views,
       ...saved,

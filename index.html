@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="./studio.css">
 <link rel="stylesheet" href="./discover.css">
 <link rel="stylesheet" href="./room.css">
+<link rel="stylesheet" href="./moods.css">
 <header><div class="shell">
   <h1><i data-icon="wave"></i>MIDI Room</h1>
   <nav id="spaces" aria-label="작업 공간">
@@ -17,6 +18,30 @@
 <main>
   <div id="discover" class="catalog" hidden>
     <div class="pageTop"><h2>음악 탐색</h2><a id="jumpSaved" href="#favorites"><i data-icon="heart"></i>즐겨찾기</a></div>
+    <div id="browseModes" class="tools"><button id="normalMode" aria-pressed="true">검색 · 장르 · 아티스트</button><button id="moodMode" aria-pressed="false">감성 추천</button></div>
+    <section hidden id="moodPanel">
+      <div class="pageTop"><h3>어떤 분위기의 음악을 찾으세요?</h3><button id="resetMood">초기화</button></div>
+      <div id="moodChoices" class="tools"></div>
+      <label for="moodText">원하는 느낌을 적어 보세요</label>
+      <input id="moodText" maxlength="200" placeholder="예: 비 오는 밤에 듣기 좋은 음악">
+      <p id="moodInterpret" role="status"></p><div id="moodSelection" class="tools"></div>
+      <p>MusicBrainz 태그를 우선 사용합니다. 태그가 부족하면 iTunes 곡명·앨범·장르에서 관련 단어를 찾습니다.</p>
+      <div class="tools"><button class="primary" id="recommend">음악 추천</button><button hidden id="cancelMood">취소</button></div>
+      <p id="moodStatus" role="status"></p>
+      <div hidden id="moodOutput">
+        <div class="pageTop"><h3 id="moodHeading"></h3><button id="replaceMood">새로운 음악 추천</button></div>
+        <details><summary>결과 필터</summary><div class="tools">
+          <input type="search" aria-label="아티스트" id="mArtist" placeholder="아티스트">
+          <select id="mGenre" aria-label="장르"></select><select id="mYear" aria-label="발매 시기"></select>
+          <select id="mLength" aria-label="재생 시간"><option value="">전체 길이</option><option value="short">3분 미만</option><option value="medium">3~5분</option><option value="long">5분 초과</option></select>
+          <select id="mVoice" aria-label="보컬·연주곡 태그"><option value="">모든 태그</option><option value="vocal">보컬 태그</option><option value="instrumental">연주곡 태그</option></select>
+        </div><p>장르·시기·길이는 Apple에서 확인한 곡에, 보컬·연주곡은 해당 태그가 확인된 곡에 적용됩니다.</p></details>
+        <div id="moodRows"></div><button id="appendMood">더 보기</button><p role="status" id="moodBottom"></p>
+      </div>
+      <details id="mHistory"><summary>이번 방문 추천 기록</summary><button id="clearMoodHistory">기록 삭제</button><div id="mHistoryRows"></div></details>
+      <a href="https://musicbrainz.org/" target="_blank" rel="noopener noreferrer">태그 및 곡 출처 · MusicBrainz ↗</a> · <a href="https://musicbrainz.org/doc/About/Data_License" target="_blank" rel="noopener noreferrer">태그 데이터 이용 조건 ↗</a>
+    </section>
+    <div id="normalBrowse">
     <form id="searchForm" role="search">
       <select id="searchField" aria-label="검색 범위">
         <option value="">전체</option><option value="songTerm">곡명</option>
@@ -41,6 +66,7 @@
       <div id="recentBox" hidden><div class="pageTop"><h3>최근 본 음악</h3><button id="clearViews">기록 삭제</button></div><div id="recentRows"></div></div>
     </div>
     <div id="matches"></div><div id="genreFooter" hidden><button id="appendGenre">더 보기</button><p role="status" id="appendStatus"></p></div>
+  </div>
   </div>
   <div id="favorites" class="catalog" hidden>
     <div class="pageTop"><h2>라이브러리</h2><button id="addList">＋ 플레이리스트</button></div>
@@ -1442,6 +1468,9 @@ $('rewriteSave').onclick = () => {
 <script src="./studio.js"></script>
 <script src="./itunes.js?v=us1"></script>
 <script src="./genres.js"></script>
+<script src="./mood-tags.js"></script>
+<script src="./mood-core.js"></script>
 <script src="./discover.js"></script>
+<script src="./moods.js"></script>
 <script src="./projects.js"></script>
 </html>

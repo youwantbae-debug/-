@@ -1,0 +1,95 @@
+#browseModes {
+  margin: 0 0 24px;
+}
+#browseModes [aria-pressed='true'],
+#moodChoices [aria-pressed='true'] {
+  background: #b9f378;
+  color: #141615;
+}
+#moodPanel .pageTop {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0;
+}
+#moodPanel h3 {
+  font-size: 18px;
+  margin: 0;
+}
+#moodPanel p,
+#moodPanel label,
+#moodPanel > a {
+  font-size: 14px;
+  color: #b5b7bc;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#moodPanel button,
+#browseModes button {
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#moodChoices button {
+  border-radius: 30px;
+}
+#moodChoices,
+#moodSelection {
+  margin-bottom: 20px;
+}
+#moodText {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 8px;
+}
+#moodPanel details {
+  margin: 18px 0;
+}
+#moodPanel summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+#moodPanel .tools > * {
+  max-width: 100%;
+  min-width: 0;
+}
+#moodRows article {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#moodRows article p {
+  margin: 6px 0;
+}
+#moodRows article a {
+  color: #b9f378;
+}
+#moodRows h4 {
+  margin: 24px 0 0;
+}
+#moodRows .trackLine {
+  border: 0;
+}
+#appendMood {
+  margin: 18px auto;
+}
+#mHistoryRows button {
+  display: block;
+  margin: 8px 0;
+  text-align: left;
+}
+@media (max-width: 540px) {
+  #moodPanel .tools {
+    gap: 6px;
+  }
+  #moodPanel .tools button,
+  #browseModes button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+  #moodPanel input,
+  #moodPanel select {
+    font-size: 16px;
+    max-width: 100%;
+  }
+}

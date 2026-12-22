@@ -1,0 +1,7 @@
+{
+ "name":"midi-room-moods",
+ "main":"index.mjs",
+ "compatibility_date":"2025-06-01",
+ "workers_dev":true,
+ "ratelimits":[{"name":"LIMITER","namespace_id":"1002","simple":{"limit":24,"period":60}}]
+}
