@@ -1,0 +1,270 @@
+.tools {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 12px 0;
+}
+#projects {
+  margin: 0 0 24px;
+  border: 0;
+  padding: 0;
+}
+#projects summary {
+  font-weight: 600;
+  color: var(--muted);
+  padding: 10px 0;
+}
+#projects textarea {
+  width: 100%;
+  padding: 12px;
+  color: inherit;
+  background: var(--surface);
+  font: inherit;
+  border: 0;
+  border-radius: 10px;
+}
+#projectTitle,
+.projectRow span {
+  flex: 1 1 220px;
+}
+.projectRow {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.projectRow small {
+  display: block;
+  margin-top: 5px;
+}
+@media (max-width: 600px) {
+  .projectRow span {
+    flex-basis: 100%;
+  }
+  .tools button {
+    padding-inline: 10px;
+  }
+}
+.pageTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.pageTop :is(h2, h3) {
+  margin: 0;
+}
+.pageTop a,
+.pageTop button {
+  font-size: 14px;
+}
+#historyBox .pageTop button,
+#recentBox .pageTop button {
+  background: none;
+  color: var(--muted);
+}
+#historyBox .pageTop {
+  margin: 0;
+}
+#historyBox {
+  margin: 18px 0;
+}
+#historyItems {
+  margin-top: 0;
+}
+.chip {
+  display: flex;
+}
+.chip button:first-child {
+  border-radius: 22px 0 0 22px;
+  padding-right: 4px;
+  overflow-wrap: anywhere;
+}
+.chip button + button {
+  border-radius: 0 22px 22px 0;
+  width: 44px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.exploreHero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 28px 36px;
+  gap: 12px;
+  margin: 30px 0;
+}
+.exploreHero .disc {
+  margin: 0 20px 0 0;
+  flex-shrink: 0;
+}
+.exploreHero h3 {
+  font-size: 23px;
+  margin-bottom: 4px;
+}
+.exploreHero p {
+  margin: 0 0 16px;
+}
+#welcome > h3,
+#recentBox {
+  margin-top: 30px;
+}
+#welcome .tools button {
+  border-radius: 24px;
+  font-size: 14px;
+}
+.genreHint {
+  display: block;
+}
+#resultsTools,
+#favorites > .tools {
+  margin-top: 20px;
+}
+#resultsTools select {
+  flex: 1 1 135px;
+}
+#collection {
+  flex: 1 1 170px;
+}
+#libraryGenre {
+  max-width: 46%;
+}
+#listName {
+  color: inherit;
+}
+.catalogInfo {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+button.catalogInfo {
+  background: transparent;
+  padding: 0;
+}
+button.catalogInfo:hover strong {
+  color: var(--lime);
+}
+.cover {
+  cursor: pointer;
+}
+.removeTrack {
+  grid-column: 2/-1;
+  justify-self: end;
+  color: var(--muted);
+  background: transparent;
+}
+dialog {
+  width: min(570px, 93%);
+  max-height: 88vh;
+  max-height: 88dvh;
+  border: none;
+  padding: 25px;
+  border-radius: 18px;
+  background: #19191c;
+  color: inherit;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #000a;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+#detailBody .trackLine {
+  grid-template-columns: 100px 1fr 44px;
+  margin-bottom: 18px;
+}
+#detailBody .cover {
+  height: 100px;
+  cursor: default;
+}
+#detailBody :is(.promo, .memo) {
+  grid-column: 1/-1;
+}
+#detailBody .promo {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#detailBody .memo {
+  background: #26262a;
+}
+#detailBody .pageTop {
+  margin: 20px 0 4px;
+}
+.listCheck {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+#detailBody button {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .exploreHero {
+    padding: 20px;
+    margin: 20px 0;
+  }
+  .exploreHero .disc {
+    width: 72px;
+    margin: 0;
+  }
+  .exploreHero .disc i {
+    width: 31px;
+    height: 31px;
+  }
+  .disc i svg {
+    width: 19px;
+  }
+  .exploreHero h3 {
+    font-size: 19px;
+  }
+  .exploreHero p,
+  .genreHint {
+    font-size: 13px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  #resultsTools > * {
+    flex: 1 1 42% !important;
+    max-width: 49%;
+  }
+  #resultsTools select,
+  #libraryGenre,
+  #collection {
+    padding-inline: 8px;
+  }
+  #searchForm input[type='search'],
+  #filterSaved,
+  #projectTitle,
+  textarea.memo {
+    font-size: 16px;
+  }
+  dialog {
+    padding: 18px;
+  }
+  #detailBody .trackLine {
+    grid-template-columns: 62px 1fr 44px;
+  }
+  #detailBody .cover {
+    height: 62px;
+  }
+  #detailBody .catalogInfo {
+    font-size: 14px;
+  }
+  .pageTop a,
+  .pageTop button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  #studio select {
+    max-width: 100%;
+  }
+  .projectRow button {
+    font-size: 14px;
+  }
+}

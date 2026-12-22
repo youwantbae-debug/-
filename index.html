@@ -5,6 +5,7 @@
 <title>MIDI Room</title>
 <link rel="stylesheet" href="./studio.css">
 <link rel="stylesheet" href="./discover.css">
+<link rel="stylesheet" href="./room.css">
 <header><div class="shell">
   <h1><i data-icon="wave"></i>MIDI Room</h1>
   <nav id="spaces" aria-label="작업 공간">
@@ -15,7 +16,7 @@
 </div></header>
 <main>
   <div id="discover" class="catalog" hidden>
-    <h2>음악 탐색</h2>
+    <div class="pageTop"><h2>음악 탐색</h2><a id="jumpSaved" href="#favorites"><i data-icon="heart"></i>즐겨찾기</a></div>
     <form id="searchForm" role="search">
       <select id="searchField" aria-label="검색 범위">
         <option value="">전체</option><option value="songTerm">곡명</option>
@@ -24,18 +25,27 @@
       <input id="term" type="search" aria-label="음악 검색" placeholder="곡명, 아티스트, 앨범명" maxlength="150" required>
       <button class="primary" aria-label="검색"><i data-icon="search"></i>검색</button>
     </form>
-    <div class="catalogHead"><p id="searchStatus" role="status"></p></div>
-    <div id="welcome" class="emptyCatalog">
-      <div class="disc" aria-hidden="true"><i data-icon="wave"></i></div>
-      <h3>어떤 음악을 찾고 있나요?</h3>
-      <p>iTunes에서 곡을 찾고, 마음에 드는 음악을 라이브러리에 담아 보세요.</p>
+    <div class="tools" id="resultsTools" hidden>
+      <button id="searchHome" hidden>탐색 홈</button><button id="previousSearch">← 이전</button>
+      <select id="byGenre" aria-label="장르 필터"></select><select id="byArtist" aria-label="아티스트 필터"></select>
+      <select id="sortTracks" aria-label="정렬"><option value="">검색 순</option><option value="title">곡명 순</option><option value="new">최신 발매순</option><option value="old">오래된 순</option></select>
+    </div>
+    <p id="searchStatus" role="status"></p>
+    <div id="welcome">
+      <div id="historyBox" hidden><div class="pageTop"><h3>최근 검색</h3><button id="clearHistory">전체 삭제</button></div><div class="tools" id="historyItems"></div></div>
+      <div class="exploreHero"><div><h3>새로운 음악 발견</h3><p>다양한 아티스트의 곡을 iTunes에서 찾아보세요.</p>
+      <button id="surprise" class="primary">다른 아티스트 만나기</button></div><div class="disc" aria-hidden="true"><i data-icon="wave"></i></div></div>
+      <h3>장르별 탐색</h3><div id="genres" class="tools"></div>
+      <h3>아티스트별 탐색</h3><div id="artists" class="tools"></div>
+      <div id="recentBox" hidden><div class="pageTop"><h3>최근 본 음악</h3><button id="clearViews">기록 삭제</button></div><div id="recentRows"></div></div>
     </div>
     <div id="matches"></div>
   </div>
   <div id="favorites" class="catalog" hidden>
-    <h2>라이브러리</h2>
+    <div class="pageTop"><h2>라이브러리</h2><button id="addList">＋ 플레이리스트</button></div>
+    <div class="tools"><select id="collection" aria-label="라이브러리 목록"></select><select id="libraryGenre" aria-label="라이브러리 장르"></select><button id="renameList" hidden>이름 변경</button><button id="deleteList" hidden>삭제</button></div>
     <div class="catalogHead">
-      <h3>즐겨찾기 <span id="savedCount"></span></h3>
+      <h3><span id="listName">즐겨찾기</span> <span id="savedCount"></span></h3>
       <input type="search" id="filterSaved" placeholder="곡명 또는 아티스트" aria-label="즐겨찾기 검색">
     </div>
     <p id="savedStatus" role="status"></p>
@@ -46,6 +56,7 @@
     <div id="savedRows"></div>
     <p class="sourceNote">즐겨찾기와 제작 메모는 이 브라우저에만 저장됩니다. 내 MIDI 파일은 <a href="#files">음악 제작</a>에서 관리하세요.</p>
   </div>
+  <dialog id="trackDetail" aria-label="음악 상세 정보"><div class="pageTop"><h3>곡 정보</h3><button id="closeDetail" aria-label="닫기">닫기</button></div><div id="detailBody"></div></dialog>
   <p id="catalogNotice" role="status" hidden></p>
   <div id="studio" hidden>
   <nav id="productionTabs" aria-label="음악 제작">
@@ -54,7 +65,13 @@
     <a href="#rewritePanel"><i data-icon="cut"></i>구간 재작곡</a>
     <a href="#songPanel"><i data-icon="song"></i>전체 곡 재작곡</a>
   </nav>
-  <div id="soundStatus" role="status"></div>
+  <details id="projects"><summary>제작 프로젝트</summary>
+<div class="tools"><input id="projectTitle" maxlength="80" placeholder="프로젝트 이름" aria-label="프로젝트 이름"><button class="primary" id="projectSave">저장</button><button id="projectCopy">새 사본 저장</button></div>
+<textarea id="projectMemo" rows="2" placeholder="프로젝트 메모" aria-label="프로젝트 메모"></textarea>
+<div class="tools"><button id="projectExport">현재 작업 내보내기</button><button id="projectImport">파일 가져오기</button></div>
+<small>이 브라우저에 저장됩니다. 다른 기기로 옮길 때는 파일로 내보내세요.</small>
+<p id="projectStatus" role="status"></p><div id="projectList"></div></details>
+<div id="soundStatus" role="status"></div>
   <div id="library">
     <h2>파일 관리</h2>
     <p>함께 사용할 MIDI 파일 두 개를 불러오세요.</p>
@@ -179,7 +196,7 @@
   </section>
   <small>TimGM6mb SoundFont · Tim Brechbill, David Bolton · <a href="./assets/TimGM6mb-COPYRIGHT.txt">출처</a> · <a href="./assets/GPL-2.txt">GPL-2.0</a></small>
   </div>
-</main>
+<input hidden type="file" id="projectFile" accept=".json"></main>
 <footer><div class="shell">
   <div class="playing"><i data-icon="wave"></i><span id="now">재생 대기</span></div>
   <div class="transport"><button id="toggle" class="primary" disabled aria-label="재생"><i data-icon="play"></i></button><button id="stopAll" aria-label="정지"><i data-icon="stop"></i></button></div>
@@ -571,7 +588,13 @@ function createMixer(prefix,refresh,instrumentChanged) {
     if (prefix==='part') $('partMixer').hidden = false;
   }
 
-  return {show:showPartControls,level:previewLevel,reset(){ solo=null; muted.clear(); }};
+  return {
+    snapshot:()=>({levels:{...levels},muted:[...muted],solo}),
+    restore(state){
+      for(const role of Object.keys(levels))levels[role]=state.levels[role];
+      muted.clear(); state.muted.forEach(role=>muted.add(role)); solo=state.solo;
+    },
+    show:showPartControls,level:previewLevel,reset(){ solo=null; muted.clear(); }};
 }
 const partMixerState = createMixer('part', () => rewrite.refreshLevels(), () => {
   if (rewrite.running && playbackLabel === '재작곡') $('rewritePlay').click();
@@ -963,7 +986,9 @@ function createChoice(mode, fileIndex, role, optional = false) {
       playBars(player, notes, bpm, lengthOf(mode));
     } catch (error) { q('.soloStatus').textContent = error.message; }
   };
-  return {fileIndex, track, startBar: () => bar.valueAsNumber, readNotes, select, player, render, load, apply,
+  return {snapshot:()=>[select.selectedIndex,bar.value],restore([index,start]){
+      select.selectedIndex=index;selectTrack();if(track())go(Number(start));
+    },fileIndex, track, startBar: () => bar.valueAsNumber, readNotes, select, player, render, load, apply,
     resize() { reason = ''; suggestion = data && recommend(data, $(mode + 'Length').valueAsNumber); }};
 }
 
@@ -1133,9 +1158,10 @@ for (let i = 0; i < 2; i++) {
     const end = part.tracks.reduce((max, t) => Math.max(max, t.beatTime(t.endBeat)), 0);
     whole.play(part.tracks.flatMap(t => t.notes), 0, end);
   };
-  file.onchange = async () => {
-    const selected = file.files[0];
-    if (!selected) return;
+  file.onchange = () => file.files[0] && part.openFile(file.files[0]);
+  part.openFile = async (selected, parsed) => {
+    if(parsed)file.value='';
+    part.original=null;
     const load = ++part.load;
     whole.reset();
     fullPlay.disabled = true;
@@ -1143,18 +1169,19 @@ for (let i = 0; i < 2; i++) {
     invalidateRewrite();
     for (const player of part.players) player.stop();
     part.tracks = [];
-    part.name = selected.name;
+    part.name = selected?.name || '';
     part.players = [];
     list.replaceChildren();
     refreshFile(i);
     panel.querySelector('b').textContent='MIDI 파일 선택';
     panel.querySelector('details').open=false;
+    if(!selected){file.value='';info.textContent='';return}
     info.textContent = '파일 읽는 중…';
     try {
       if (selected.size > 20 * 1024 * 1024) throw Error('20MB 이하 MIDI 파일을 선택하세요.');
-      const tracks = parseMidi(await selected.arrayBuffer());
+      const tracks = parsed || parseMidi(await selected.arrayBuffer());
       if (load !== part.load) return;
-      part.tracks = tracks;
+      part.original=selected; part.tracks = tracks;
       fullPlay.disabled = !tracks.length;
       const end = Math.max(0,...tracks.map(t=>t.beatTime(t.endBeat)));
       info.textContent = tracks.length ? formatTime(end)+' · '+tracks.length+' 트랙 · '+Math.round(60/tracks[0].beatTime(1))+' BPM' : '음표가 없습니다.';
@@ -1252,6 +1279,10 @@ function recompose() {
   versions = arrange(clipSeed,priorClip);
   priorClip=null;
   partMixerState.reset();
+  showVersions();
+  return versions[0];
+}
+function showVersions(){
   $('versions').replaceChildren();
   versions.forEach((result, index) => {
     const button = document.createElement('button');
@@ -1259,12 +1290,8 @@ function recompose() {
     button.onclick = () => { rewriteResult = result; $('rewritePlay').click(); };
     $('versions').append(button);
   });
-  return versions[0];
 }
-
-$('rewritePlay').onclick = () => {
-  try {
-    const result = rewriteResult ?? recompose();
+function showClip(result){
     [...$('versions').children].forEach((button,i) => button.setAttribute('aria-pressed', versions[i] === result));
     $('rewriteSummary').textContent = result.bpm+' BPM · 4/4';
     stopAll();
@@ -1280,6 +1307,11 @@ $('rewritePlay').onclick = () => {
     $('arrangement').textContent = result.summary;
     if (!$('manualHarmony').checked) $('rewriteChords').value = result.symbols.join(' ');
     $('rewriteSave').disabled = false;
+}
+$('rewritePlay').onclick = () => {
+  try {
+    const result = rewriteResult ?? recompose();
+    showClip(result);
     $('rewriteStop').disabled = false;
     $('rewriteStatus').textContent = '재작곡 재생 준비 중…';
     playBars(rewrite, result.notes, result.bpm, result.length);
@@ -1409,4 +1441,5 @@ $('rewriteSave').onclick = () => {
 <script src="./studio.js"></script>
 <script src="./itunes.js?v=us1"></script>
 <script src="./discover.js"></script>
+<script src="./projects.js"></script>
 </html>

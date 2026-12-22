@@ -3,21 +3,50 @@
   const provider = itunes;
   const storageKey = 'midi-room:itunes:1';
   const catalog = new Map();
-  const saved = new Map();
+  const saved = new Set(),
+    notes = new Map(),
+    lists = new Map();
+  let searches = [],
+    views = [],
+    safe = true;
+  const keyV2 = 'midi-room:itunes:2';
   const notice = (message) => {
     $('catalogNotice').hidden = !message;
     $('catalogNotice').textContent = message;
   };
   try {
-    for (const [id, memo] of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
-      if (/^\d+$/.test(id) && typeof memo === 'string') saved.set(String(id), memo);
+    const data = JSON.parse(localStorage.getItem(keyV2) || 'null');
+    if (data) {
+      data.favorites.forEach((id) => saved.add(id));
+      data.notes.forEach(([id, text]) => notes.set(id, text));
+      data.lists.forEach(([name, ids]) => lists.set(name, new Set(ids)));
+      searches = data.searches;
+      views = data.views;
+    } else {
+      for (const [id, text] of JSON.parse(localStorage.getItem(storageKey) || '[]')) {
+        if (!/^\d+$/.test(id) || typeof text !== 'string') continue;
+        saved.add(String(id));
+        if (text) notes.set(String(id), text);
+      }
+      if (saved.size) persist();
     }
   } catch {
+    safe = false;
     notice('브라우저 저장소를 열지 못했습니다. 즐겨찾기가 유지되지 않을 수 있습니다.');
   }
   function persist() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify([...saved]));
+      if (!safe) throw Error();
+      localStorage.setItem(
+        keyV2,
+        JSON.stringify({
+          favorites: [...saved],
+          notes: [...notes],
+          lists: [...lists].map(([name, ids]) => [name, [...ids]]),
+          searches,
+          views,
+        }),
+      );
       notice('');
     } catch {
       notice('저장 공간을 확인하세요. 변경 사항은 현재 화면에서만 유지됩니다.');
@@ -46,15 +75,18 @@
         (heart.title = heart.dataset.title + (active ? ' 즐겨찾기 삭제' : ' 즐겨찾기 추가')),
       );
     }
-    $('savedCount').textContent = saved.size;
   }
-  function render(id, inLibrary) {
+  function render(id, inLibrary = false, detail = false) {
     const track = catalog.get(id);
     const title = track?.title || 'iTunes #' + id;
     const row = node('div', 'trackLine');
     const cover = node('div', 'cover');
     icon(cover, 'song');
-    const description = node('div', 'catalogInfo');
+    const description = node(detail ? 'div' : 'button', 'catalogInfo');
+    if (!detail) {
+      description.onclick = () => showDetail(id);
+      cover.onclick = description.onclick;
+    }
     description.append(
       node('strong', '', title),
       node(
@@ -76,12 +108,11 @@
     heart.dataset.title = title;
     heart.onclick = () => {
       if (saved.has(id)) {
-        if (saved.get(id) && !confirm('이 곡과 작성한 제작 메모를 즐겨찾기에서 삭제할까요?')) return;
         saved.delete(id);
-      } else saved.set(id, '');
+      } else saved.add(id);
       persist();
       updateHearts();
-      if (inLibrary) showLibrary();
+      if (inLibrary || detail) showLibrary();
     };
     const promo = node('div', 'promo');
     row.append(cover, description, heart, promo);
@@ -91,6 +122,7 @@
       const link = node('a', 'storeLink');
       Object.assign(link, { href: track.link, target: '_blank', rel: 'noopener noreferrer' });
       const badge = node('img', 'badge');
+      badge.loading = 'lazy';
       badge.alt = 'iTunes에서 보기';
       const badges = [
         'https://tools.applemediaservices.com/api/badges/get-it-on-itunes/badge/en-us?size=250x83',
@@ -120,106 +152,427 @@
       link.append(badge);
       promo.prepend(link);
     }
-    if (inLibrary) {
+    if (inLibrary && chosen()) {
+      const remove = action('목록에서 제거', () => {
+        chosen().delete(id);
+        persist();
+        showLibrary();
+      });
+      remove.className = 'removeTrack';
+      row.append(remove);
+    }
+    if (detail || inLibrary) {
       const memo = node('textarea', 'memo');
-      memo.setAttribute('aria-label', title + ' 제작 메모');
-      memo.placeholder = '제작 아이디어를 적어 보세요';
-      memo.value = saved.get(id);
+      memo.rows = detail ? 3 : 1;
       memo.maxLength = 1500;
-      memo.rows = 1;
+      memo.placeholder = '제작 아이디어를 적어 보세요';
+      memo.setAttribute('aria-label', title + ' 제작 메모');
+      memo.value = notes.get(id) || '';
       memo.oninput = () => {
-        saved.set(id, memo.value);
+        if (memo.value) notes.set(id, memo.value);
+        else notes.delete(id);
         persist();
       };
       row.append(memo);
     }
     return row;
   }
-
-  let lastSuccess = 0,
-    lastSearch = '',
-    searching = false;
-  $('searchForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const term = $('term').value.trim();
-    const attribute = $('searchField').value;
-    const key = JSON.stringify([term, attribute]);
-    if (!term) {
-      $('term').focus();
+  function action(text, fn) {
+    const el = node('button', '', text);
+    el.type = 'button';
+    el.onclick = fn;
+    return el;
+  }
+  const picks = {
+    'K-Pop': ['BTS', 'BLACKPINK', 'NewJeans'],
+    Pop: ['Adele', 'Bruno Mars', 'Taylor Swift'],
+    Rock: ['Queen', 'Coldplay', 'The Beatles'],
+    Jazz: ['Miles Davis', 'Bill Evans', 'Ella Fitzgerald'],
+    Classical: ['Yo-Yo Ma', 'Lang Lang', 'Hilary Hahn'],
+    Electronic: ['Daft Punk', 'Bonobo', 'ODESZA'],
+  };
+  const dialog = $('trackDetail'),
+    selection = $('collection');
+  const chosen = () => (selection.value.startsWith('list:') ? lists.get(selection.value.slice(5)) : null);
+  function menus(value = selection.value) {
+    selection.replaceChildren(
+      new Option('즐겨찾기', 'hearts'),
+      new Option('제작 메모', 'notes'),
+      ...Array.from(lists.keys(), (name) => new Option(name, 'list:' + name)),
+    );
+    selection.value = value || 'hearts';
+    if (selection.selectedIndex < 0) selection.value = 'hearts';
+    $('renameList').hidden = $('deleteList').hidden = !chosen();
+  }
+  function listName(old = '') {
+    const name = prompt('플레이리스트 이름', old)?.trim().slice(0, 60);
+    if (!name || name === old) return;
+    if (lists.has(name)) {
+      alert('이미 사용 중인 이름입니다.');
       return;
     }
-    if (searching || (lastSearch === key && Date.now() - lastSuccess < 10000)) return;
-    searching = true;
-    $('searchForm').querySelector('button').disabled = true;
-    $('term').readOnly = true;
-    $('searchField').disabled = true;
-    $('welcome').hidden = true;
-    $('matches').replaceChildren();
-    $('searchStatus').textContent = 'iTunes에서 검색 중…';
-    lastSearch = '';
-    try {
-      const tracks = await provider.search(term, attribute);
-      for (const [id] of catalog) if (!saved.has(id)) catalog.delete(id);
-      for (const track of tracks) catalog.set(track.id, track);
-      $('matches').replaceChildren(...tracks.map((t) => render(t.id, false)));
-      $('searchStatus').textContent = tracks.length
-        ? 'iTunes · ' + tracks.length + '곡'
-        : '검색 결과가 없습니다. 다른 검색어를 입력해 보세요.';
-      lastSearch = key;
-      lastSuccess = Date.now();
-      updateHearts();
-    } catch (error) {
-      console.warn('[MIDI Room] search', error.code || error.name);
-      $('searchStatus').textContent = error.code ? error.message : '검색 결과를 표시하지 못했습니다.';
-    } finally {
-      searching = false;
-      $('searchForm').querySelector('button').disabled = false;
-      $('term').readOnly = false;
-      $('searchField').disabled = false;
-    }
+    return name;
+  }
+  function makeList(id) {
+    const name = listName();
+    if (!name) return;
+    lists.set(name, new Set(id ? [id] : []));
+    persist();
+    menus(id ? selection.value : 'list:' + name);
+    if (!id) openList();
+    else showDetail(id);
+  }
+  $('addList').onclick = () => makeList();
+  $('renameList').onclick = () => {
+    const old = selection.value.slice(5),
+      name = listName(old);
+    if (!name) return;
+    lists.set(name, chosen());
+    lists.delete(old);
+    persist();
+    menus('list:' + name);
+    showLibrary();
   };
-  function showLibrary() {
-    const query = $('filterSaved').value.trim().toLowerCase();
-    const ids = [...saved.keys()].reverse().filter((id) => {
-      const t = catalog.get(id);
-      return !query || [t?.title, t?.artist].some((v) => v?.toLowerCase().includes(query));
-    });
-    const editing = document.activeElement.closest('#savedRows .memo');
-    const editingId = editing?.parentElement.querySelector('[data-favorite]').dataset.favorite;
-    const selection = editing && [editing.selectionStart, editing.selectionEnd];
-    $('savedRows').replaceChildren(...ids.map((id) => render(id, true)));
-    if (editingId && ids.includes(editingId)) {
-      const memo = $('savedRows').children[ids.indexOf(editingId)].querySelector('.memo');
-      memo.focus({ preventScroll: true });
-      memo.setSelectionRange(...selection);
+  $('deleteList').onclick = () => {
+    if (!confirm('플레이리스트를 삭제할까요? 즐겨찾기와 메모는 유지됩니다.')) return;
+    lists.delete(selection.value.slice(5));
+    persist();
+    menus('hearts');
+    openList();
+  };
+  menus();
+  function showDetail(id) {
+    const t = catalog.get(id),
+      body = $('detailBody');
+    views = [id, ...views.filter((x) => x !== id)].slice(0, 6);
+    persist();
+    body.replaceChildren(render(id, false, true));
+    if (t?.artist)
+      body.append(
+        action(t.artist + '의 다른 곡 보기', () => {
+          dialog.close();
+          if (document.body.dataset.space !== 'discover')
+            document.querySelector('#spaces a[href="#discover"]').click();
+          query(t.artist, 'artistTerm');
+        }),
+      );
+    const tools = node('div', 'pageTop');
+    tools.append(
+      node('h3', '', '플레이리스트'),
+      action('＋ 새 목록', () => makeList(id)),
+    );
+    body.append(tools);
+    for (const [name, ids] of lists) {
+      const label = node('label', 'listCheck'),
+        box = node('input', '');
+      box.type = 'checkbox';
+      box.checked = ids.has(id);
+      box.onchange = () => {
+        if (box.checked) ids.add(id);
+        else ids.delete(id);
+        persist();
+      };
+      label.append(box, name);
+      body.append(label);
     }
-    $('savedEmpty').hidden = saved.size > 0;
-    $('savedStatus').textContent = !ids.length && saved.size ? '일치하는 곡이 없습니다.' : '';
+    updateHearts();
+    if (!dialog.open) dialog.showModal();
+  }
+  $('closeDetail').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    showLibrary();
+    home();
+  };
+  // Reuse a small set of in-memory search pages. Only IDs, queries and user text persist.
+  const historyPages = [],
+    cache = new Map(),
+    attempted = new Map();
+  let page = null,
+    searching = false;
+  function options(el, items, label, value = el.value) {
+    el.replaceChildren(
+      new Option(label, ''),
+      ...[...new Set(items.filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'ko'))
+        .map((t) => new Option(t, t)),
+    );
+    if (items.includes(value)) el.value = value;
+  }
+  function paint() {
+    const items = page.ids.map((id) => catalog.get(id)).filter(Boolean);
+    const tracks = items.filter(
+      (t) => (!page.genre || page.genre === t.genre) && (!page.artist || page.artist === t.artist),
+    );
+    if (page.sort === 'title') tracks.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+    if (['old', 'new'].includes(page.sort))
+      tracks.sort((a, b) =>
+        !a.released || !b.released
+          ? Number(!a.released) - Number(!b.released)
+          : (page.sort === 'new' ? -1 : 1) * a.released.localeCompare(b.released),
+      );
+    $('matches').replaceChildren(...tracks.map((t) => render(t.id)));
+    $('searchStatus').textContent = tracks.length
+      ? page.term + ' · ' + tracks.length + '곡'
+      : items.length
+        ? '필터와 일치하는 곡이 없습니다.'
+        : '검색 결과가 없습니다. 검색어나 범위를 바꿔 보세요.';
     updateHearts();
   }
-  let loading = false;
-  async function restore() {
-    showLibrary();
-    const ids = [...saved.keys()].filter((id) => !catalog.has(id));
-    if (!ids.length || loading) return;
-    loading = true;
-    $('savedStatus').textContent = 'iTunes에서 곡 정보 확인 중…';
+  function display(next) {
+    page = next;
+    $('searchHome').hidden = !historyPages.length;
+    $('welcome').hidden = !!page;
+    $('resultsTools').hidden = !page;
+    $('term').value = page?.term || '';
+    $('searchField').value = page?.field || '';
+    if (!page) {
+      $('matches').replaceChildren();
+      $('searchStatus').textContent = '';
+      home();
+      return;
+    }
+    const tracks = page.ids.map((id) => catalog.get(id));
+    options(
+      $('byGenre'),
+      tracks.map((t) => t.genre),
+      '전체 장르',
+      page.genre,
+    );
+    options(
+      $('byArtist'),
+      tracks.map((t) => t.artist),
+      '전체 아티스트',
+      page.artist,
+    );
+    $('sortTracks').value = page.sort;
+    paint();
+  }
+  $('searchHome').onclick = () => {
+    if (!searching) {
+      historyPages.length = 0;
+      display(null);
+    }
+  };
+  $('previousSearch').onclick = () => {
+    if (!searching) display(historyPages.pop() || null);
+  };
+  for (const [id, key] of [
+    ['byGenre', 'genre'],
+    ['byArtist', 'artist'],
+    ['sortTracks', 'sort'],
+  ]) {
+    $(id).onchange = () => {
+      page[key] = $(id).value;
+      paint();
+    };
+  }
+  async function query(term, field = '', genre = '') {
+    if (searching || !term.trim()) return;
+    term = term.trim();
+    const key = JSON.stringify([term, field]);
+    searching = true;
+    const controls = [
+      ...document.querySelectorAll(
+        '#searchForm button,#searchForm select,#resultsTools button,#resultsTools select,#welcome button',
+      ),
+    ];
+    controls.forEach((el) => (el.disabled = true));
+    $('term').readOnly = true;
+    $('term').value = term;
+    $('searchField').value = field;
+    $('searchStatus').textContent = 'iTunes에서 검색 중…';
     try {
-      while (ids.length) {
-        for (const track of await provider.lookup(ids.splice(0, 40)))
-          if (saved.has(track.id)) catalog.set(track.id, track);
+      let entry = cache.get(key);
+      if (!entry || Date.now() - entry.time > 60000) {
+        const rows = await provider.search(term, field);
+        for (const t of rows) catalog.set(t.id, t);
+        entry = { ids: rows.map((t) => t.id), time: Date.now() };
+        cache.set(key, entry);
+        if (cache.size > 8) cache.delete(cache.keys().next().value);
       }
-      showLibrary();
+      if (page && page.key !== key) historyPages.push(page);
+      if (historyPages.length > 6) historyPages.shift();
+      const ids = entry.ids;
+      const match = ids
+        .map((id) => catalog.get(id).genre)
+        .find((g) => g.toLowerCase() === genre.toLowerCase());
+      searches = [[term, field], ...searches.filter(([t, f]) => term !== t || field !== f)].slice(0, 8);
+      persist();
+      display({ ids, key, term, field, genre: match || '', artist: '', sort: '' });
+      if (genre && !match)
+        $('searchStatus').textContent = genre + ' 일치 결과가 없어 ' + term + ' 검색 결과를 표시합니다.';
+      const keep = new Set([
+        ...views,
+        ...saved,
+        ...notes.keys(),
+        ...Array.from(lists.values()).flatMap((s) => [...s]),
+        ...[page, ...historyPages, ...cache.values()].flatMap((p) => p.ids),
+      ]);
+      for (const id of catalog.keys()) if (!keep.has(id)) catalog.delete(id);
     } catch (error) {
-      showLibrary();
-      $('savedStatus').textContent = error.message;
+      $('searchStatus').textContent =
+        (error.code ? error.message : '검색 결과를 표시하지 못했습니다.') +
+        (page ? ' 아래는 이전 결과입니다.' : '');
     } finally {
-      loading = false;
+      controls.forEach((el) => (el.disabled = false));
+      $('term').readOnly = false;
+      searching = false;
     }
   }
-  $('filterSaved').oninput = showLibrary;
-  window.addEventListener('spacechange', ({ detail }) => {
-    if (detail === 'favorites') restore();
+  $('searchForm').onsubmit = (e) => {
+    e.preventDefault();
+    query($('term').value, $('searchField').value);
+  };
+  function historyChips() {
+    $('historyBox').hidden = !searches.length;
+    $('historyItems').replaceChildren(
+      ...searches.map(([t, f], i) => {
+        const chip = node('span', 'chip'),
+          del = action('×', () => {
+            searches.splice(i, 1);
+            persist();
+            historyChips();
+          });
+        del.setAttribute('aria-label', t + ' 검색 기록 삭제');
+        chip.append(
+          action(t, () => query(t, f)),
+          del,
+        );
+        return chip;
+      }),
+    );
+  }
+  $('clearHistory').onclick = () => {
+    searches = [];
+    cache.clear();
+    historyPages.length = 0;
+    persist();
+    historyChips();
+  };
+  $('clearViews').onclick = () => {
+    views = [];
+    persist();
+    home();
+  };
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  for (const [genre, artists] of Object.entries(picks)) {
+    const button = action(genre, () => query(pick(artists), 'artistTerm', genre));
+    button.title = artists.join(', ') + ' 중 한 명의 곡 탐색';
+    $('genres').append(button);
+  }
+  $('genres').after(
+    node('small', 'genreHint', '장르마다 아티스트 한 명을 골라 실제 검색 결과의 장르로 필터링합니다.'),
+  );
+  $('surprise').onclick = () => {
+    const names = Object.values(picks).flat(),
+      fresh = names.filter((a) => !searches.some(([t]) => t === a));
+    query(pick(fresh.length ? fresh : names), 'artistTerm');
+  };
+  function home() {
+    if (page) return;
+    historyChips();
+    $('recentBox').hidden = !views.length;
+    $('recentRows').replaceChildren(...views.map((id) => render(id)));
+    const artists = new Set([
+      ...views.map((id) => catalog.get(id)?.artist).filter(Boolean),
+      ...Object.values(picks).map((a) => a[0]),
+    ]);
+    $('artists').replaceChildren(
+      ...[...artists].slice(0, 6).map((name) => action(name, () => query(name, 'artistTerm'))),
+    );
+    updateHearts();
+  }
+  function libraryIds() {
+    return [...(chosen() || (selection.value === 'notes' ? notes.keys() : saved))].reverse();
+  }
+  let visible = 40;
+  function showLibrary() {
+    const ids = libraryIds(),
+      q = $('filterSaved').value.trim().toLowerCase();
+    $('listName').textContent = selection.selectedOptions[0].textContent;
+    $('savedCount').textContent = ids.length;
+    options(
+      $('libraryGenre'),
+      ids.map((id) => catalog.get(id)?.genre),
+      '전체 장르',
+    );
+    const matches = ids.filter((id) => {
+      const t = catalog.get(id);
+      return (
+        (!$('libraryGenre').value || t?.genre === $('libraryGenre').value) &&
+        (!q || [t?.title, t?.artist].some((x) => x?.toLowerCase().includes(q)))
+      );
+    });
+    $('savedRows').replaceChildren(...matches.slice(0, visible).map((id) => render(id, true)));
+    if (matches.length > visible)
+      $('savedRows').append(
+        action('더 보기', () => {
+          visible += 40;
+          showLibrary();
+        }),
+      );
+    $('savedEmpty').hidden = !!ids.length;
+    $('savedEmpty').querySelector('h3').textContent = chosen()
+      ? '곡 상세에서 이 목록에 추가하세요'
+      : selection.value === 'notes'
+        ? '아직 메모가 없어요'
+        : '아직 담은 곡이 없어요';
+    $('savedStatus').textContent =
+      ids.length && !matches.length ? '일치하는 곡이 없습니다.' : ids.length ? '최근 추가순' : '';
+    updateHearts();
+  }
+  // Serialize lookups, including fast tab changes. Avoid repeatedly fetching unavailable IDs.
+  let queue = Promise.resolve();
+  function hydrate(ids, status) {
+    queue = queue
+      .then(async () => {
+        const missing = ids.filter((id) => !catalog.has(id) && Date.now() - (attempted.get(id) || 0) > 60000);
+        if (!missing.length) return;
+        status.textContent = 'iTunes에서 곡 정보를 확인하는 중…';
+        while (missing.length) {
+          const batch = missing.splice(0, 40);
+          const rows = await provider.lookup(batch);
+          batch.forEach((id) => attempted.set(id, Date.now()));
+          for (const t of rows) catalog.set(t.id, t);
+        }
+        if (status !== $('searchStatus') || (!page && !searching)) status.textContent = '';
+        home();
+        showLibrary();
+      })
+      .catch((e) => {
+        home();
+        showLibrary();
+        if (status !== $('searchStatus') || (!page && !searching)) status.textContent = e.message;
+      });
+  }
+  function openList() {
+    menus();
+    visible = 40;
+    $('filterSaved').value = '';
+    $('libraryGenre').value = '';
+    showLibrary();
+    hydrate(libraryIds(), $('savedStatus'));
+  }
+  selection.onchange = openList;
+  $('filterSaved').oninput = $('libraryGenre').onchange = () => {
+    visible = 40;
+    showLibrary();
+  };
+  $('jumpSaved').addEventListener('click', () => {
+    selection.value = 'hearts';
+    openList();
   });
-  if (document.body.dataset.space === 'favorites') restore();
+  window.addEventListener('spacechange', ({ detail }) => {
+    if (detail === 'favorites') {
+      showLibrary();
+      hydrate(libraryIds(), $('savedStatus'));
+    }
+    if (detail === 'discover' && !page) {
+      home();
+      hydrate(views, $('searchStatus'));
+    }
+  });
+  home();
+  if (document.body.dataset.space === 'favorites') openList();
+  else if (document.body.dataset.space === 'discover') hydrate(views, $('searchStatus'));
 })();

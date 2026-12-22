@@ -132,6 +132,14 @@
     $('sectionInfo').style.whiteSpace = 'pre-line';
     $('sectionInfo').textContent = describe(current()).split('\n').slice(1).join('\n');
   }
+  window.songProject = {
+    snapshot:()=>({result,options,seed,selected,mixer:mixer.snapshot()}),
+    restore(state){
+      ({result,options,seed,selected}=state);
+      mixer.restore(state.mixer);
+      if(result){display();status('저장된 전체 곡을 열었습니다.')}
+    }
+  };
   function display() {
     $('songConfig').open = false;
     $('songResult').hidden = false;
