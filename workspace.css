@@ -1,0 +1,142 @@
+:root {
+  --base:#111113; --surface:#1c1c20; --line:#303035; --muted:#adadb6;
+  --lime:#b9f274; --radius:9px; --rail:216px; --gap:24px;
+}
+body {background:var(--base)}
+[hidden] {display:none!important}
+:focus-visible,.drop:focus-within {outline:2px solid var(--lime);outline-offset:3px}
+button,select,input:not([type=range]),dialog,textarea {border-radius:var(--radius);max-width:100%}
+button:not(:disabled):hover,nav a:hover {filter:brightness(1.16)}
+button,select,summary {min-height:42px}
+summary {align-content:center}
+progress {accent-color:var(--lime)}
+[role=status] {line-height:1.55;overflow-wrap:anywhere}
+header {background:#161618}
+header .shell,#spaces {display:flex;flex-direction:column;align-items:stretch;justify-content:start}
+#spaces {gap:6px}
+#spaces a {gap:13px;border:none;padding:13px 16px;border-radius:var(--radius)}
+#spaces a[aria-current=page] {background:#252b20;color:var(--lime)}
+#spaces a:hover {background:#252528}
+#spaces i {display:inline-flex}
+#spaces svg {width:21px;height:21px}
+main {max-width:1040px;width:90%;padding-top:48px}
+.catalog {max-width:none}
+main h2 {font-size:30px;margin-bottom:18px}
+.pageTop {margin-bottom:16px}
+.subnav,#productionTabs {display:flex;gap:28px;margin:0 0 28px;border-bottom:1px solid var(--line)}
+.subnav button,#browseModes button,#productionTabs a {
+  background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;
+  color:var(--muted);padding:12px 0;font-size:15px;font-weight:600;
+}
+.subnav button[aria-pressed=true],#browseModes button[aria-pressed=true],#productionTabs a[aria-current=page] {
+  color:var(--lime);border-color:currentColor
+}
+.subnav button:hover {color:white}
+#searchForm {border:1px solid var(--line);border-radius:12px;padding:9px}
+#searchForm:focus-within {border-color:var(--lime)}
+#searchForm input[type=search] {font-size:17px}
+#normalBrowse:not([data-mode=normal]) :is(#historyBox,#recentBox,.feature) {display:none}
+.feature {position:relative;isolation:isolate;overflow:hidden;background:#1b1d1a;padding:44px 4%;border-radius:12px;margin:28px 0}
+.feature small {font-size:11px;font-weight:750;letter-spacing:.2em;color:var(--lime)}
+.feature h3 {font-size:clamp(21px,2.4vw,31px);letter-spacing:-.055em;margin:12px 0 6px}
+.feature p {margin:0 0 26px;font-size:14px}
+.feature .tools {margin:0}
+.feature #browseGenres {background:#353734;color:white}
+#ribbon {position:absolute;right:0;top:0;height:100%;width:52%;stroke:var(--lime);stroke-width:1;fill:none;z-index:-1}
+#genreView,#artistView,#recentBox {margin-top:32px}
+#genres,#artists {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}
+#genres button,#artists button {height:100%;border-radius:8px;background:var(--surface);justify-content:start;text-align:left;padding:16px;overflow-wrap:anywhere;white-space:normal}
+#genres button:hover,#artists button:hover {color:var(--lime);background:#26262a}
+#genres button::before {content:'♪';color:var(--lime);margin-right:6px}
+#lab>details>summary,#projects>summary,.mix>h2 {display:none}
+#lab>details,#projects {padding:0;border:0}
+#lab .row,#singleAnalysis .row {flex-wrap:wrap;margin:18px 0}
+#lab input[type=file] {max-width:100%;width:245px;display:block;padding:10px 0}
+input::file-selector-button {border:0;background:#303034;color:white;border-radius:7px;padding:10px;cursor:pointer;margin-right:8px}
+#singleAnalysis .row {align-items:center}
+.pickFile {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#profileData:not(:empty),#lab article,#optimizer article {margin-top:22px;padding:20px 0;border-top:1px solid var(--line)}
+#lab article strong,#optimizer article strong {font-size:17px}
+#lab article p,#optimizer article p {font-size:14px}
+#lab button {white-space:normal}
+#lab select {max-width:min(100%,260px)}
+#lab :is(#partnerQuery,#partnerLocal) {flex:1 1 220px}
+#lab #partnerRef {color:var(--lime);font-weight:600}
+#studio .mix {padding-top:0;border:0}
+#required {margin-bottom:20px}
+#next {gap:20px;align-items:center}
+#autoPanel {margin-bottom:20px}
+#autoPanel>summary {color:var(--lime)}
+#autoPanel:has(#optCancel:not([hidden]))>summary::after {content:' · 분석 중'}
+#optimizer {margin:0}
+.lanes {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 15px;font-size:12px;color:var(--muted);margin:16px 0}
+.lanes canvas {width:100%;height:22px;background:#212420;border-radius:3px}
+.projectRow details {margin:0;padding:0;border:0}
+.projectRow details button {display:block;width:100%;margin:4px 0}
+#projects .projectRow summary {color:var(--lime)}
+#noList {padding:60px 0;text-align:center;color:var(--muted)}
+body[data-space=lab] main {padding-bottom:180px}
+@media(min-width:901px){
+ body {padding-left:var(--rail)}
+ header {position:fixed;inset:0 auto 0 0;width:var(--rail);border-right:1px solid var(--line)}
+ header .shell {width:auto;margin:0;padding:36px 16px;gap:42px}
+ h1 {padding-left:10px;font-size:22px}
+ footer {left:var(--rail)}
+ footer .shell {gap:18px}
+}
+@media(max-width:900px){
+ header .shell {padding:14px 0}
+ header {border:0;background:var(--base)}
+ header h1 {font-size:20px}
+ #spaces {position:fixed;inset:auto 0 0;flex-direction:row;background:#19191c;border-top:1px solid var(--line);z-index:10;padding:4px 0 env(safe-area-inset-bottom);height:calc(66px + env(safe-area-inset-bottom))}
+ #spaces a {flex:1;flex-direction:column;justify-content:center;gap:3px;padding:4px;font-size:12px}
+ #spaces a[aria-current=page] {background:transparent}
+ footer {bottom:calc(66px + env(safe-area-inset-bottom));padding-bottom:7px}
+ body[data-space] main {padding:12px 0 calc(105px + env(safe-area-inset-bottom))}
+ body:is([data-space=studio],[data-space=lab]) main {padding-bottom:calc(214px + env(safe-area-inset-bottom))}
+ button,select,summary {min-height:44px}
+}
+@media(max-width:650px){
+ main h2 {font-size:24px}
+ .subnav,#productionTabs {gap:0;justify-content:space-between;margin-bottom:20px}
+ .subnav button,#browseModes button,#productionTabs a {font-size:clamp(12px,3.5vw,15px);white-space:nowrap;letter-spacing:-.04em}
+ #productionTabs i {display:none}
+ #searchForm {padding:5px}
+ #searchForm input[type=search],input,select,textarea {font-size:16px}
+ .feature {padding:22px 18px;margin:20px 0}
+ .feature h3 {margin-top:45px}
+ .feature p {max-width:250px;margin-bottom:18px}
+ #ribbon {height:96px;width:65%;top:-6px}
+ .feature button {font-size:13px}
+ #genres,#artists {grid-template-columns:1fr 1fr}
+ #genres button,#artists button {padding:12px;font-size:14px}
+ #lab .row {align-items:stretch;gap:10px}
+ #lab input[type=file] {width:100%}
+ #singleAnalysis .row,.pickFile {display:grid;grid-template-columns:minmax(0,1fr)}
+ #singleAnalysis button {width:100%}
+ #lab label {max-width:100%}
+ #lab .row button {flex:1 1 auto}
+ #toProjects,#addList {font-size:13px}
+}
+#browseModes button[aria-pressed=true],.subnav button[aria-pressed=true]:hover:not(:disabled) {background:transparent;color:var(--lime)}
+#library>p {margin:0 0 24px}
+.drop {min-height:200px}
+.drop span {flex-direction:column}
+.drop span svg {width:28px;height:28px}
+@media(max-width:650px) {
+  .drop {min-height:138px}
+  .drop span {flex-direction:row}
+}
+/* Comparison can start optimization with a separate pair of files. */
+#required:not([hidden]) ~ section.mix > #autoPanel[open] {display:block}
+#lab #partnerRows article {margin-top:0;padding:14px 0}
+#partnerRows article>p {margin:6px 0}
+#partnerRows details {padding:0;margin:0;border:0}
+#partnerRows summary {font-size:14px;color:var(--muted)}
+#partnerRows summary:hover {color:var(--lime)}
+#partnerRows article:first-child {margin-top:18px}
+#lab #partnerRows .row {margin-bottom:0}
+#lab .row:has(#partnerFile) {padding-bottom:16px;border-bottom:1px solid var(--line)}
+button:focus-visible,summary:focus-visible {outline:2px solid var(--lime)}
+html {scroll-padding-bottom:180px}
+@media(max-width:900px){html{scroll-padding-bottom:230px}}

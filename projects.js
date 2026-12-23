@@ -42,7 +42,7 @@
       if (mode === 'write') {
         const { id, name, created, modified } = value;
         records.put(value);
-        headers.put({ id, name, created, modified });
+        headers.put({ id, name, created, modified, titles: value.files.filter(Boolean).map(f => f.name) });
       }
     });
   }
@@ -228,9 +228,21 @@
         ' · 수정 ' +
         new Date(h.modified).toLocaleString();
       label.append(date);
+      if (h.titles?.length) {
+        const titles = document.createElement('small');
+        titles.textContent = h.titles.join(' × ');
+        label.append(titles);
+      }
+      const menu = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = '더보기';
+      menu.append(summary);
       row.append(
         label,
         action('열기', async () => load(await store('read', h.id))),
+        menu,
+      );
+      menu.append(
         action('이름 변경', async () => {
           const name = prompt('프로젝트 이름', h.name)?.trim().slice(0, 80);
           if (!name) return;

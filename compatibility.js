@@ -319,7 +319,8 @@
     if (r.half) warnings.push('하프·더블타임 관계를 반영했습니다. 실제 연주 속도를 확인하세요.');
     if (t != null && t < 0.6) warnings.push('템포 차이가 큽니다. 짧은 동기부터 결합해 보세요.');
     if (!r.clip) warnings.push('4/4 또는 트랙 길이 제한으로 전체 곡 설정만 적용할 수 있습니다.');
-    add(box, 'p', reasons.concat(warnings).join(' '));
+    const findings = reasons.concat(warnings);
+    add(box, 'p', $('matchPurpose').options[r.purpose].text + ' · ' + findings.slice(0,2).join(' '));
     const row = add(box, 'div', '');
     row.className = 'row';
     if (r.trial) {
@@ -333,6 +334,7 @@
     add(row, 'button', '자동 최적화', () => {
       if (job) return;
       $('optGoal').selectedIndex = r.purpose;
+      $('autoPanel').open = true;
       location.hash = 'rewritePanel';
       startOptimization(files, r.length);
     });
@@ -340,6 +342,7 @@
     add(row, 'button', '전체 곡 설정 적용', () => apply(files, r, false));
     const d = add(box, 'details', '');
     add(d, 'summary', '분석 근거와 추천 설정');
+    if (findings.length > 2) add(d,'p',findings.slice(2).join(' '));
     const labels = [
       '화성',
       '조성',

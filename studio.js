@@ -33,11 +33,11 @@ function switchPanel() {
       ? 'studio'
       : location.hash === '#favorites'
         ? 'favorites'
-        : 'discover';
+        : location.hash === '#lab' ? 'lab' : 'discover';
   if (space !== document.body.dataset.space) {
-    if (space !== 'studio') stopAll();
+    if (space !== 'studio' && space !== 'lab') stopAll();
     document.body.dataset.space = space;
-    document.querySelector('footer').hidden = space !== 'studio';
+    document.querySelector('footer').hidden = space !== 'studio' && space !== 'lab';
     for (const link of document.querySelectorAll('#spaces a')) {
       const selected = link.hash === '#' + space;
       $(link.hash.slice(1)).hidden = !selected;
@@ -50,6 +50,8 @@ function switchPanel() {
     tab.setAttribute('aria-current', tab === active ? 'page' : 'false');
   });
   document.body.dataset.panel = active.hash.slice(1);
+  const target = active.hash === '#songPanel' ? $('songPanel') : $('rewritePanel');
+  if ($('autoPanel').parentNode !== target) target.querySelector('h2').after($('autoPanel'));
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', switchPanel);
@@ -93,16 +95,6 @@ document.querySelectorAll('.drop').forEach((label, i) => {
     input.files = e.dataTransfer.files;
     input.dispatchEvent(new Event('change'));
   };
-  const ctx = label.querySelector('canvas').getContext('2d');
-  for (let x = 0; x < 800; x += 8) {
-    const phase = x / 800;
-    const gain = Math.abs(Math.sin(phase * 10 + i * 2.5) * Math.cos(phase * 5 + i));
-    const h = 3 + gain * (42 + 26 * Math.sin(x * 41)) * Math.sin(Math.PI * phase);
-    ctx.fillStyle = 'rgba(185,242,116,' + (0.2 + gain * 0.65) + ')';
-    ctx.beginPath();
-    ctx.roundRect(x, 80 - h, 4, 2 * h, 2);
-    ctx.fill();
-  }
 });
 $('balance').oninput = () => {
   const v = +$('balance').value;
@@ -180,3 +172,47 @@ function syncDock() {
 }
 setInterval(syncDock, 200);
 syncDock();
+
+// Render actual note spans on a common bar axis. No placeholder tracks.
+function drawLanes(id, result) {
+  const root = $(id);
+  root.replaceChildren();
+  for (const [role, label] of Object.entries(partNames)) {
+    const notes = result.notes.filter(n => n.role === role);
+    if (!notes.length) continue;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 44;
+    canvas.setAttribute('aria-label', label + ' · ' + notes.length + '음');
+    const ctx = canvas.getContext('2d');
+    const scale = canvas.width / (result.length * 4);
+    const [lo,hi] = notes.reduce(([l,h],n)=>[Math.min(l,n.key),Math.max(h,n.key)],[127,0]);
+    ctx.fillStyle = '#b9f274';
+    for (const n of notes) {
+      ctx.globalAlpha = .42 + .55 * Math.min(1,n.velocity > 1 ? n.velocity/127 : n.velocity);
+      ctx.fillRect(n.beat*scale, 3+(hi-n.key)*32/Math.max(1,hi-lo), Math.max(2,n.beats*scale-1), 6);
+    }
+    const title = document.createElement('span');
+    title.textContent = label;
+    root.append(title, canvas);
+  }
+}
+
+// Decorative contour drawing, independent of the studio's timelines.
+for (let i=0;i<51;i++) {
+  const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+  const y=i*3;
+  path.setAttribute('d',`M0 ${129+y*.1} C135 ${140-y},108 ${330-y},240 ${155-y*.6} S380 ${-96+2*y},560 ${118+y*.85}`);
+  path.setAttribute('opacity',.22+i*.014);
+  $('ribbon').append(path);
+}
+const analysisPanels = [$('singleAnalysis'),$('partners'),$('compat')];
+[...$('labTabs').children].forEach((button,index) => {
+  button.onclick = () => {
+    analysisPanels.forEach((panel,i) => {
+      panel.hidden = i !== index;
+      if (i) panel.open = !panel.hidden;
+      $('labTabs').children[i].setAttribute('aria-pressed', i === index);
+    });
+  };
+});

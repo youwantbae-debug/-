@@ -152,6 +152,7 @@
       result.style,
     ].join(' · ');
     lastBar = -1;
+    drawLanes('songLanes',result);
     $('timeline').replaceChildren();
     result.sections.forEach((s, i) => {
       const button = document.createElement('button');

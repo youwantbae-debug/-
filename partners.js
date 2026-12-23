@@ -225,11 +225,7 @@
     el('Run').disabled = !t;
     status.textContent = t ? '기준 음악을 선택했습니다.' : '';
   }
-  el('Midi').onclick = () =>
-    run(async () => {
-      reference(null);
-      const f = el('File').files[0] || parts[0].original;
-      if (!f) throw Error('기준 MIDI를 선택하세요.');
+  async function analyze(f) {
       const t = await new Promise((resolve, reject) => {
         const w = new Worker('./compatibility-worker.js');
         w.onmessage = ({ data }) => {
@@ -243,6 +239,51 @@
         w.postMessage({ base: f, size: 8 });
       });
       if (!t.scale || !t.bpm) throw Error('BPM 또는 조성 정보가 부족합니다. 다른 MIDI를 선택하세요.');
+      return t;
+  }
+  $('singleFile').onchange = () => {
+    $('sourceSlot').disabled = !!$('singleFile').files.length;
+    clearFile.hidden = !$('sourceSlot').disabled;
+  };
+  $('analyzeSingle').onclick = async () => {
+    const result = $('profileData'), message = $('singleStatus');
+    const f = $('singleFile').files[0] || parts[$('sourceSlot').selectedIndex].original;
+    result.replaceChildren();
+    if (!f) return message.textContent = '스튜디오에서 MIDI를 불러오거나 파일을 직접 선택하세요.';
+    $('analyzeSingle').disabled = true;
+    message.textContent = 'MIDI 분석 중…';
+    try {
+      const t = await analyze(f);
+      message.textContent = '';
+      add(result,'h3',desc(t));
+      add(result,'p',(t.meter || '박자 미기록')+' · '+t.instruments.length+'개 트랙');
+      add(result,'button','이 곡으로 추천받기',()=>{
+        const data = new DataTransfer();
+        data.items.add(f);
+        el('File').files = data.files;
+        reference(t,f);
+        $('partnerTab').click();
+      }).className = 'primary';
+      const info = add(result,'details','');
+      add(info,'summary','트랙별 역할');
+      for (const track of t.instruments)
+        add(info,'p',[track.name || '트랙 '+(track.id+1),track.role || track.kind].join(' · '));
+    } catch(e) { message.textContent = e.message; }
+    finally { $('analyzeSingle').disabled = false; }
+  };
+  const clearFile = add($('singleFile').parentElement,'button','선택 해제',e=>{
+    e.preventDefault();
+    $('singleFile').value = '';
+    clearFile.hidden = true;
+    $('sourceSlot').disabled = false;
+  });
+  clearFile.hidden = true;
+  el('Midi').onclick = () =>
+    run(async () => {
+      reference(null);
+      const f = el('File').files[0] || parts[0].original;
+      if (!f) throw Error('기준 MIDI를 선택하세요.');
+      const t = await analyze(f);
       reference(t, f);
     });
   el('Search').onclick = () =>
@@ -340,7 +381,7 @@
       $('matchPurpose').selectedIndex = item.p;
       el('Compare').textContent =
         item.t.title + ' · 외부 예상 ' + item.score + '점 · 아래 정밀 분석은 선택한 두 파일 기준입니다.';
-      $('compat').open = true;
+      $('matchTab').click();
       window.dispatchEvent(
         new CustomEvent('partnerestimate', {
           detail: { files: [$('referenceMidi').files[0], $('candidateMidi').files[0]], score: item.score },
@@ -367,7 +408,7 @@
         (confidence == null ? '자료 부족' : confidence + '/100'),
     );
     const d = add(box, 'details', '');
-    add(d, 'summary', '분석 근거와 한계');
+    add(d, 'summary', '분석 근거 · iTunes · MIDI 궁합 확인');
     add(
       d,
       'p',
@@ -385,7 +426,7 @@
     a.href = 'https://musicbrainz.org/recording/' + t.mbid;
     a.target = '_blank';
     a.rel = 'noopener';
-    const row = add(box, 'div', '');
+    const row = add(d, 'div', '');
     row.className = 'row';
     const button = add(row, 'button', 'iTunes 확인 · 즐겨찾기 및 목록', () =>
       run(async () => {

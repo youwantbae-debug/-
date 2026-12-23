@@ -161,7 +161,7 @@
       remove.className = 'removeTrack';
       row.append(remove);
     }
-    if (detail || inLibrary) {
+    if (detail || (inLibrary && selection.value === 'notes')) {
       const memo = node('textarea', 'memo');
       memo.rows = detail ? 3 : 1;
       memo.maxLength = 1500;
@@ -317,7 +317,9 @@
     $('appendStatus').textContent = '';
     $('genreBar').hidden = !page?.category;
     $('genreTitle').textContent = page?.category || '';
-    $('searchHome').hidden = !historyPages.length;
+    $('searchHome').hidden = !page;
+    $('previousSearch').hidden = !historyPages.length;
+    if (page && $('moodPanel').hidden) markBrowse(page.category ? 'genre' : page.field === 'artistTerm' ? 'artist' : 'normal');
     $('welcome').hidden = !!page;
     $('resultsTools').hidden = !page;
     $('term').value = page?.term || '';
@@ -348,6 +350,7 @@
     if (!searching) {
       historyPages.length = 0;
       display(null);
+      markBrowse('normal');
     }
   };
   $('previousSearch').onclick = () => {
@@ -567,16 +570,30 @@
     }
   }
   $('refreshArtists').onclick = refreshArtists;
-  $('surprise').onclick = () => {
-    $('artistBar').scrollIntoView({ block: 'start' });
-    if (!$('artists').childElementCount) refreshArtists();
-  };
+  function markBrowse(mode) {
+    for (const name of ['normal','genre','artist','mood'])
+      $(name+'Mode').setAttribute('aria-pressed',name === mode);
+    $('normalBrowse').dataset.mode = mode;
+    $('genreView').hidden = mode !== 'genre';
+    $('artistView').hidden = mode !== 'artist';
+  }
+  function browse(mode) {
+    if (mode !== 'mood') {
+      if (page && !searching) display(null);
+      if (mode === 'artist' && !artistStarted) refreshArtists();
+    }
+    markBrowse(mode);
+  }
+  window.addEventListener('browsechange',e=>browse(e.detail));
+  $('surprise').onclick = () => $('artistMode').click();
+  $('browseGenres').onclick = () => $('genreMode').click();
+  markBrowse('normal');
   function home() {
     if (page) return;
     historyChips();
     $('recentBox').hidden = !views.length;
     $('recentRows').replaceChildren(...views.map((id) => render(id)));
-    if (!artistStarted && document.body.dataset.space === 'discover') refreshArtists();
+
     updateHearts();
   }
   function libraryIds() {
@@ -644,12 +661,36 @@
   }
   function openList() {
     menus();
+    showShelf(chosen() ? 'lists' : selection.value);
     visible = 40;
     $('filterSaved').value = '';
     $('libraryGenre').value = '';
     showLibrary();
     hydrate(libraryIds(), $('savedStatus'));
   }
+  function showShelf(view) {
+    const projects = view === 'projects', playlist = view === 'lists';
+    for (const button of $('shelf').children)
+      button.setAttribute('aria-pressed',button.dataset.view === view);
+    $('projects').hidden = !projects;
+    $('projects').open = projects;
+    $('savedMusic').hidden = projects || (playlist && !lists.size);
+    $('noList').hidden = !playlist || !!lists.size;
+    $('addList').hidden = !playlist;
+    selection.hidden = !playlist;
+    for (const option of selection.options) option.hidden = !option.value.startsWith('list:');
+  }
+  for (const button of $('shelf').children) button.onclick = () => {
+    const view = button.dataset.view;
+    if (view === 'projects' || (view === 'lists' && !lists.size)) return showShelf(view);
+    selection.value = view === 'lists' ? 'list:'+lists.keys().next().value : view;
+    openList();
+  };
+  $('toProjects').onclick = () => {
+    document.querySelector('#spaces a[href="#favorites"]').click();
+    showShelf('projects');
+  };
+  showShelf('hearts');
   selection.onchange = openList;
   $('filterSaved').oninput = $('libraryGenre').onchange = () => {
     visible = 40;

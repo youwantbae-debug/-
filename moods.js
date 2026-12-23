@@ -33,8 +33,12 @@
     $('normalMode').setAttribute('aria-pressed', !on);
     if (!on) job?.abort();
   }
-  $('moodMode').onclick = () => mode(true);
-  $('normalMode').onclick = () => mode(false);
+  for (const name of ['normal','genre','artist','mood']) {
+    $(name+'Mode').onclick = () => {
+      mode(name === 'mood');
+      window.dispatchEvent(new CustomEvent('browsechange',{detail:name}));
+    };
+  }
   window.addEventListener('spacechange', (e) => {
     if (e.detail !== 'discover') job?.abort();
   });

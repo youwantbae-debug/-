@@ -7,18 +7,20 @@
 <link rel="stylesheet" href="./discover.css">
 <link rel="stylesheet" href="./room.css">
 <link rel="stylesheet" href="./moods.css">
+<link rel="stylesheet" href="./workspace.css">
 <header><div class="shell">
   <h1><i data-icon="wave"></i>MIDI Room</h1>
   <nav id="spaces" aria-label="작업 공간">
-    <a href="#discover"><i data-icon="search"></i>음악 탐색</a>
-    <a href="#studio"><i data-icon="mix"></i>음악 제작</a>
+    <a href="#discover"><i data-icon="search"></i>탐색</a>
+    <a href="#lab"><i data-icon="cut"></i>분석</a>
+    <a href="#studio"><i data-icon="mix"></i>스튜디오</a>
     <a href="#favorites"><i data-icon="heart"></i>라이브러리</a>
   </nav>
 </div></header>
 <main>
   <div id="discover" class="catalog" hidden>
     <div class="pageTop"><h2>음악 탐색</h2><a id="jumpSaved" href="#favorites"><i data-icon="heart"></i>즐겨찾기</a></div>
-    <div id="browseModes" class="tools"><button id="normalMode" aria-pressed="true">검색 · 장르 · 아티스트</button><button id="moodMode" aria-pressed="false">감성 추천</button></div>
+    <div id="browseModes" class="subnav"><button id="normalMode" aria-pressed="true">음악 검색</button><button id="genreMode">장르</button><button id="artistMode">아티스트</button><button id="moodMode" aria-pressed="false">감성 추천</button></div>
     <section hidden id="moodPanel">
       <div class="pageTop"><h3>어떤 분위기의 음악을 찾으세요?</h3><button id="resetMood">초기화</button></div>
       <div id="moodChoices" class="tools"></div>
@@ -60,18 +62,26 @@
     <p id="searchStatus" role="status"></p>
     <div id="welcome">
       <div id="historyBox" hidden><div class="pageTop"><h3>최근 검색</h3><button id="clearHistory">전체 삭제</button></div><div class="tools" id="historyItems"></div></div>
-      <div class="exploreHero"><div><h3>새로운 음악 발견</h3><p>다양한 아티스트의 곡을 iTunes에서 찾아보세요.</p>
-      <button id="surprise" class="primary">아티스트 둘러보기</button></div><div class="disc" aria-hidden="true"><i data-icon="wave"></i></div></div>
-      <h3>장르별 탐색</h3><div id="genres" class="tools"></div>
-      <div id="artistBar" class="pageTop"><h3>아티스트별 탐색</h3><button id="refreshArtists">새 아티스트</button></div><p id="artistStatus" role="status"></p><div id="artists" class="tools"></div>
-      <div id="recentBox" hidden><div class="pageTop"><h3>최근 본 음악</h3><button id="clearViews">기록 삭제</button></div><div id="recentRows"></div></div>
+      <div class="feature"><div><small>DISCOVER</small><h3>새로운 소리를 찾아보세요</h3><p>장르와 아티스트를 따라 다음 작업의 영감을 모아보세요.</p><div class="tools"><button id="browseGenres">장르 둘러보기</button>
+      <button id="surprise" class="primary">아티스트 탐색</button></div></div><svg id="ribbon" viewBox="0 0 560 260" aria-hidden="true"></svg></div>
+      <div id="genreView" hidden><h3>장르별 탐색</h3><div id="genres" class="tools"></div>
+      </div><div id="artistView" hidden><div id="artistBar" class="pageTop"><h3>아티스트별 탐색</h3><button id="refreshArtists">새 아티스트</button></div><p id="artistStatus" role="status"></p><div id="artists" class="tools"></div>
+      </div><div id="recentBox" hidden><div class="pageTop"><h3>최근 본 음악</h3><button id="clearViews">기록 삭제</button></div><div id="recentRows"></div></div>
     </div>
     <div id="matches"></div><div id="genreFooter" hidden><button id="appendGenre">더 보기</button><p role="status" id="appendStatus"></p></div>
   </div>
   </div>
   <div id="favorites" class="catalog" hidden>
     <div class="pageTop"><h2>라이브러리</h2><button id="addList">＋ 플레이리스트</button></div>
-    <div class="tools"><select id="collection" aria-label="라이브러리 목록"></select><select id="libraryGenre" aria-label="라이브러리 장르"></select><button id="renameList" hidden>이름 변경</button><button id="deleteList" hidden>삭제</button></div>
+    <div class="subnav" id="shelf"><button data-view="hearts">즐겨찾기</button><button data-view="lists">플레이리스트</button><button data-view="notes">제작 메모</button><button data-view="projects">프로젝트</button></div>
+    <details id="projects" hidden><summary>제작 프로젝트</summary>
+<div class="tools"><input id="projectTitle" maxlength="80" placeholder="프로젝트 이름" aria-label="프로젝트 이름"><button class="primary" id="projectSave">저장</button><button id="projectCopy">새 사본 저장</button></div>
+<textarea id="projectMemo" rows="2" placeholder="프로젝트 메모" aria-label="프로젝트 메모"></textarea>
+<div class="tools"><button id="projectExport">현재 작업 내보내기</button><button id="projectImport">파일 가져오기</button></div>
+<small>이 브라우저에 저장됩니다. 다른 기기로 옮길 때는 파일로 내보내세요.</small>
+<p id="projectStatus" role="status"></p><div id="projectList"></div></details>
+<div id="noList" hidden>플레이리스트를 만들어 곡을 모아보세요.</div>
+    <div id="savedMusic"><div class="tools"><select id="collection" aria-label="라이브러리 목록"></select><select id="libraryGenre" aria-label="라이브러리 장르"></select><button id="renameList" hidden>이름 변경</button><button id="deleteList" hidden>삭제</button></div>
     <div class="catalogHead">
       <h3><span id="listName">즐겨찾기</span> <span id="savedCount"></span></h3>
       <input type="search" id="filterSaved" placeholder="곡명 또는 아티스트" aria-label="즐겨찾기 검색">
@@ -82,31 +92,20 @@
       <a href="#discover">음악 탐색으로 이동 <i data-icon="arrow"></i></a>
     </div>
     <div id="savedRows"></div>
-    <p class="sourceNote">즐겨찾기와 제작 메모는 이 브라우저에만 저장됩니다. 내 MIDI 파일은 <a href="#files">음악 제작</a>에서 관리하세요.</p>
+    <p class="sourceNote">즐겨찾기와 제작 메모는 이 브라우저에만 저장됩니다. 내 MIDI 파일은 <a href="#files">스튜디오</a>에서 관리하세요.</p>
   </div>
-  <dialog id="trackDetail" aria-label="음악 상세 정보"><div class="pageTop"><h3>곡 정보</h3><button id="closeDetail" aria-label="닫기">닫기</button></div><div id="detailBody"></div></dialog>
+  </div><dialog id="trackDetail" aria-label="음악 상세 정보"><div class="pageTop"><h3>곡 정보</h3><button id="closeDetail" aria-label="닫기">닫기</button></div><div id="detailBody"></div></dialog>
   <p id="catalogNotice" role="status" hidden></p>
-  <div id="studio" hidden>
-  <nav id="productionTabs" aria-label="음악 제작">
-    <a href="#files"><i data-icon="folder"></i>파일 관리</a>
-    <a href="#mixPanel"><i data-icon="mix"></i>합쳐 듣기</a>
-    <a href="#rewritePanel"><i data-icon="cut"></i>구간 재작곡</a>
-    <a href="#songPanel"><i data-icon="song"></i>전체 곡 재작곡</a>
-  </nav>
-  <details id="projects"><summary>제작 프로젝트</summary>
-<div class="tools"><input id="projectTitle" maxlength="80" placeholder="프로젝트 이름" aria-label="프로젝트 이름"><button class="primary" id="projectSave">저장</button><button id="projectCopy">새 사본 저장</button></div>
-<textarea id="projectMemo" rows="2" placeholder="프로젝트 메모" aria-label="프로젝트 메모"></textarea>
-<div class="tools"><button id="projectExport">현재 작업 내보내기</button><button id="projectImport">파일 가져오기</button></div>
-<small>이 브라우저에 저장됩니다. 다른 기기로 옮길 때는 파일로 내보내세요.</small>
-<p id="projectStatus" role="status"></p><div id="projectList"></div></details>
-<div id="soundStatus" role="status"></div>
-  <div id="library">
-    <h2>파일 관리</h2>
-    <p>함께 사용할 MIDI 파일 두 개를 불러오세요.</p>
-    <div class="grid" id="files"></div>
-    <details id="partners"><summary>재작곡용 음악 추천</summary>
+  <div id="lab" hidden>
+    <h2>음악 분석</h2>
+    <div class="subnav" id="labTabs"><button id="profileTab" aria-pressed="true">MIDI 분석</button><button id="partnerTab">재작곡용 추천</button><button id="matchTab">정밀 궁합</button></div>
+    <div id="singleAnalysis">
+      <h3>분석할 MIDI 파일</h3>
+      <div class="row"><label>스튜디오 <select id="sourceSlot"><option>파일 1</option><option>파일 2</option></select></label><div class="pickFile"><label for="singleFile">또는 직접 선택</label><input id="singleFile" type="file" accept=".mid,.midi"></div></div>
+      <button class="primary" id="analyzeSingle">MIDI 분석</button><p id="singleStatus" role="status"></p><div id="profileData"></div>
+    </div><details id="partners" hidden><summary>재작곡용 음악 추천</summary>
     <p>AcousticBrainz 공개 분석 자료 · MIDI 정밀 분석 전의 예상치입니다.</p>
-    <div class="row"><label>기준 MIDI <input type="file" id="partnerFile" accept=".mid,.midi"></label><button id="partnerMidi">MIDI 분석 · 미선택 시 파일 1</button></div>
+    <div class="row"><label>기준 MIDI <input type="file" id="partnerFile" accept=".mid,.midi"></label><button id="partnerMidi">기준곡 분석 · 기본 파일 1</button></div>
     <div class="row"><input id="partnerQuery" placeholder="곡명 또는 아티스트" aria-label="기준 음악 검색"><button id="partnerSearch">iTunes 검색</button></div>
     <details><summary>직접 입력 또는 분석된 곡 찾기</summary>
     <div class="row"><label>BPM <input id="partnerTempo" type="number" min="30" max="300" step="any"></label><label>조성 <select id="partnerScale"></select></label><button id="partnerManual">입력값 사용</button></div>
@@ -121,10 +120,10 @@
     <select aria-label="정렬" id="partnerOrder"><option>예상 적합도순</option><option>분석 신뢰도순</option></select></div></details>
     <p role="status" id="partnerStatus"></p><div id="partnerRows"></div>
     <div class="row"><button hidden id="partnerFresh">새로운 음악 추천</button><button hidden id="partnerMore">더 보기</button></div>
-    <p id="partnerCompare"></p>
+
     </details>
-    <details id="compat"><summary>재작곡 궁합 분석</summary>
-      <p>파일 1과 파일 2를 비교하거나, 아래에서 분석할 MIDI를 따로 선택하세요. 파일은 이 기기에서만 처리합니다.</p>
+    <details id="compat" hidden><summary>재작곡 궁합 분석</summary>
+      <p id="partnerCompare"></p><p>파일 1과 파일 2를 비교하거나, 아래에서 분석할 MIDI를 따로 선택하세요. 파일은 이 기기에서만 처리합니다.</p>
       <div class="row">
         <label>기준 A <input id="referenceMidi" type="file" accept=".mid,.midi"></label>
         <label>후보 B · 복수 선택 <input id="candidateMidi" type="file" multiple accept=".mid,.midi"></label>
@@ -134,7 +133,21 @@
       <div class="row"><button class="primary" id="matchRun">궁합 분석</button><button id="matchCancel" hidden>취소</button></div>
       <p role="status" id="matchStatus"></p><div id="matchResults"></div>
     </details>
-    <div id="next"><a class="primary" href="#mixPanel">합쳐 듣기 <i data-icon="arrow"></i></a></div>
+    </div>
+  <div id="studio" hidden>
+  <div class="pageTop"><h2>스튜디오</h2><button id="toProjects"><i data-icon="folder"></i>프로젝트</button></div>
+  <nav id="productionTabs" aria-label="음악 제작">
+    <a href="#files"><i data-icon="folder"></i>파일 관리</a>
+    <a href="#mixPanel"><i data-icon="mix"></i>합쳐 듣기</a>
+    <a href="#rewritePanel"><i data-icon="cut"></i>구간 재작곡</a>
+    <a href="#songPanel"><i data-icon="song"></i>전체 곡 재작곡</a>
+  </nav>
+  <div id="soundStatus" role="status"></div>
+  <div id="library">
+
+    <p>함께 사용할 MIDI 파일 두 개를 불러오세요.</p>
+    <div class="grid" id="files"></div>
+    <div id="next"><a href="#lab">음악 분석</a><a class="primary" href="#mixPanel">합쳐 듣기 <i data-icon="arrow"></i></a></div>
   </div>
   <div id="required" hidden><a href="#files">파일 관리에서 MIDI 파일 두 개를 불러오세요 →</a></div>
   <section class="mix" id="mixPanel">
@@ -157,7 +170,7 @@
   </section>
   <section class="mix" id="rewritePanel">
     <h2>구간 재작곡</h2>
-    <div id="optimizer">
+    <details id="autoPanel"><summary>자동 편곡 최적화</summary><div id="optimizer">
       <div class="row"><button id="optRun">자동 최적화</button><button id="optCancel" hidden>취소</button></div>
       <details><summary>최적화 설정</summary><label>분석 <select id="optDepth"><option>빠르게</option><option>정밀하게</option></select></label>
       <label>목적 <select id="optGoal"></select></label>
@@ -165,10 +178,11 @@
       <label><input type="checkbox" id="optRecord"> 이 기기에 선택 기록 저장</label><button id="optClear">기록 삭제</button></details>
       <p id="optStatus" role="status"></p><div id="optResults"></div>
     </div>
-    <details id="clipConfig" open><summary>생성 설정</summary>
+    </details><details id="clipConfig" open><summary>생성 설정</summary>
     <div class="row"><label>길이 <input id="rewriteLength" type="number" min="1" value="4"> 마디</label>
       <span class="presets"><button data-bars="4">4마디</button> <button data-bars="8">8마디</button> <button data-bars="16">16마디</button></span>
       </div>
+    <div class="row"><label><input id="autoTempo" type="checkbox" checked> 자동 BPM</label><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label></div>
     <div class="row"><label>파일 1 : 파일 2 <input id="balance" type="range" value="50"><output id="balanceValue">50 : 50</output></label></div>
     <details><summary>고급 설정</summary>
     <div class="row" id="options">
@@ -185,7 +199,7 @@
     <div id="rewritePairs">두 MIDI 파일을 열면 추천 조합을 볼 수 있어요.</div>
     <div class="grid" id="rewriteChoices"></div></details>
 
-    <details><summary>상세 설정</summary><div class="row"><label><input id="autoTempo" type="checkbox" checked> 자동 BPM</label><label>재생·저장 BPM <input id="rewriteBpm" type="number" min="30" max="300" value="90"></label>
+    <details><summary>코드와 베이스 설정</summary><div class="row">
       <label><input type="checkbox" id="manualHarmony"> 코드 직접 지정</label><label><input type="checkbox" id="keyboard" checked> 건반 반주</label><label>마디별 코드 <input id="rewriteChords" value="C G Am F"></label><small>한 마디에 코드 하나씩 공백으로 구분하세요. 진행이 끝나면 처음부터 반복합니다.</small></div><h3>자동 베이스 후보</h3><p>각 파일의 시작 마디부터 2마디씩 비교합니다. 지정한 파일에 쓸 음이 없으면 낮은 근음이나 쉼을 사용합니다.</p>
       <fieldset><legend>파일 1</legend><div class="row" id="bassCandidates0"></div></fieldset>
       <fieldset><legend>파일 2</legend><div class="row" id="bassCandidates1"></div></fieldset>
@@ -205,7 +219,7 @@
 </div>
     <div id="clipResult" hidden>
     <h3 id="clipName"></h3><p id="rewriteSummary"></p>
-    <div id="versions" class="row"></div>
+    <div id="clipLanes" class="lanes"></div><div id="versions" class="row"></div>
     <input class="seek" id="clipSeek" aria-label="재작곡 위치" type="range" value="0" step=".01">
     <div class="row" id="clipActions"><button id="clipPause">일시정지</button><button id="rewriteStop" disabled>정지</button><button id="redoClip">다시 생성</button><button id="rewriteSave" disabled>MIDI 저장</button></div>
     <details><summary>악기 믹서</summary>
@@ -220,6 +234,7 @@
       <div class="row">
         <label>음악 길이 <select id="songLength"><option value="60">1분</option><option value="120">2분</option><option value="180">3분</option><option value="240">4분</option><option value="custom">직접 입력</option><option value="0">자동</option></select></label>
         <label hidden id="durationBox"><input id="durationInput" type="number" min="30" max="600" value="90"> 초 (30~600)</label>
+        <label>BPM <input id="songTempo" type="number" min="40" max="220" placeholder="자동"></label>
         <label>파일 1 : 파일 2 <input id="songRatio" type="range" value="70"><output id="ratioValue">70 : 30</output></label>
       </div>
       <details><summary>고급 설정</summary><div class="row">
@@ -231,7 +246,7 @@
           <label>변형 <input id="songChange" type="range" value="60"><output id="changeValue">60%</output></label>
         </div>
         <div class="row">
-          <label>BPM <input id="songTempo" type="number" min="40" max="220" placeholder="자동"></label>
+
           <label>조성 <select id="songKey"><option value="-1">자동 추천</option></select></label>
           <label><input id="songManual" type="checkbox"> 악기 구성 직접 설정</label>
         </div>
@@ -242,7 +257,7 @@
     <p id="songStatus" role="status">MIDI 파일 두 개를 열어 주세요.</p>
     <div id="songResult" hidden>
       <h3 id="songName"></h3><p id="songTitle"></p>
-      <div id="timeline" aria-label="구간을 선택하면 해당 위치부터 재생합니다"></div>
+      <div id="songLanes" class="lanes"></div><div id="timeline" aria-label="구간을 선택하면 해당 위치부터 재생합니다"></div>
       <input class="seek" aria-label="전체 곡 재생 위치" id="songSeek" type="range" min="0" step=".01" value="0">
       <output id="songClock"></output>
       <div class="row">
@@ -1058,7 +1073,7 @@ function refreshFile(index) {
 for (let i = 0; i < 2; i++) {
   const panel = document.createElement('section');
   panel.innerHTML = `<h3>파일 ${i+1}</h3>
-    <label class="drop"><canvas width="800" height="160" aria-hidden="true"></canvas>
+    <label class="drop">
     <input type="file" aria-label="파일 ${i+1} 열기" accept=".mid,.midi,audio/midi">
     <span><i data-icon="upload"></i><b>MIDI 파일 선택</b></span>
     <small>여기로 드래그하거나 클릭하세요</small></label>
@@ -1225,6 +1240,7 @@ function showClip(result){
     stopAll();
     playbackLabel = '재작곡';
     rewriteResult = result;
+    drawLanes('clipLanes', result);
     $('clipConfig').open=false;
     $('clipResult').hidden=false;
     $('clipName').textContent='구간 재작곡 · 버전 '+'ABC'[versions.indexOf(result)];
