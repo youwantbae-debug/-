@@ -137,7 +137,9 @@ globalThis.externalProfiles = (() => {
     });
   }
   const same = (a, b) =>
-    ['artist', 'title', 'album'].every((k) => norm(a[k]) && norm(a[k]) === norm(b[k])) &&
+    (!a.mbid || !b.mbid || a.mbid === b.mbid) &&
+    (!a.album || !b.album || norm(a.album) === norm(b.album)) &&
+    ['artist', 'title'].every((k) => norm(a[k]) && norm(a[k]) === norm(b[k])) &&
     positive(a.duration) &&
     positive(b.duration) &&
     Math.abs(a.duration - b.duration) < 3;
@@ -158,6 +160,13 @@ globalThis.externalProfiles = (() => {
       !t.scale.every((x) => Number.isInteger(x) && x >= 0 && x <= 11)
     )
       invalid('AcousticBrainz', 'index');
+    for (const name of ['genre', 'album'])
+      if (t[name] != null && !text(t[name])) invalid('AcousticBrainz', name);
+    if (t.confidence != null && (t.confidence < 0 || t.confidence > 1))
+      invalid('AcousticBrainz', 'confidence');
+    if (t.mood != null && (!Array.isArray(t.mood) || !t.mood.every(text))) invalid('AcousticBrainz', 'mood');
+    const steps = t.mode === 'major' ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10];
+    if (!steps.every((step, i) => (t.key + step) % 12 === t.scale[i])) invalid('AcousticBrainz', 'scale');
     return make(t.source, t);
   }
   function bucket(artist) {
