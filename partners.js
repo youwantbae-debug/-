@@ -180,6 +180,7 @@
           (!el('Genre').value || c.genres.includes(el('Genre').value)) &&
           (!el('Key').value || c.keys.includes(+el('Key').value)),
       );
+    if (reference !== base) throw Error('기준곡이 변경되었습니다.');
     pending = [];
     for (const f of [1, 0.5, 2]) {
       const x = ids.slice().sort((a, b) => distance(a, f) - distance(b, f))[0];
@@ -192,7 +193,9 @@
   async function extend() {
     const p = el('Purpose').selectedIndex;
     for (let i = 0; i < 4 && pending.length && pool.filter((x) => !seen.has(x.t.id)).length < 60; i++) {
+      const ref = base;
       const rows = await batch(pending.splice(0, 3));
+      if (ref !== base) throw Error('기준곡이 변경되었습니다.');
       for (const t of rows)
         if (accepts(t) && !pool.some((x) => x.t.id === t.id)) {
           const item = rate(t, p);
@@ -212,6 +215,16 @@
   $('partners').addEventListener('toggle', () => {
     if ($('partners').open) fillGenres().catch((e) => (status.textContent = e.message));
   });
+  $('chooseRecording').onclick=()=> $('recordingTab').click();
+  window.addEventListener('recordingreference',({detail})=>{
+    if (!detail) {
+      if (base?.source==='Audio') reference(null);
+      return;
+    }
+    if (busy) {status.textContent='이전 요청이 끝나면 다시 선택하세요.';return;}
+    reference(detail);
+    el('Run').click();
+  });
   function reference(t, f) {
     base = t;
     file = f;
@@ -221,7 +234,7 @@
     if (t && !f) el('File').value = '';
     el('Rows').replaceChildren();
     el('More').hidden = el('Fresh').hidden = true;
-    el('Ref').textContent = t ? desc(t) : '';
+    el('Ref').textContent = t ? (t.source==='Audio'?'음원 직접 분석 · ':t.source==='manual'?'직접 입력 · ':'')+desc(t) : '';
     el('Run').disabled = !t;
     status.textContent = t ? '기준 음악을 선택했습니다.' : '';
   }
@@ -319,19 +332,20 @@
     let score = raw.score * (1 - Math.abs(shift) * 0.018);
     const used = ['음계', '템포'];
     let coverage = raw.coverage;
-    if (base.source === t.source) {
+    if (base.source === t.source || base.source === 'Audio') {
       for (const [key, label] of [
         ['onsetRate', '온셋 빈도'],
         ['rhythm', '댄스 리듬'],
         ['timbre', '스펙트럼 중심'],
       ]) {
+        if (base.source==='Audio' && key !== 'onsetRate') continue;
         if (!base[key] || !t[key]) continue;
         const fit = Math.min(base[key], t[key]) / Math.max(base[key], t[key]);
         const weight = key === 'timbre' ? 0.05 : 0.1;
         const contrast = p === 5 && key === 'timbre';
         score = (score * coverage + weight * (contrast ? 1 - fit : fit)) / (coverage + weight);
         coverage += weight;
-        used.push(label);
+        used.push(base.source==='Audio'?'온셋 빈도(검출 방식 차이 있음)':label);
       }
     }
     if (base.mood?.length && t.mood?.length) {
@@ -461,6 +475,7 @@
         : '조건에 맞는 추가 분석 곡이 없습니다.';
       return;
     }
+    if (base.source==='Audio') recordingRoom.remember(base,batch,append);
     if (!append) el('Rows').replaceChildren();
     for (const x of batch) {
       seen.add(x.t.id);
@@ -472,7 +487,7 @@
       '곡 · ' +
       (batch.length < 30 ? '분석 후보 부족 · ' : '') +
       '악기 역할은 MIDI로 확인하세요. ' +
-      (base.artist ? '' : 'MIDI의 아티스트는 확인할 수 없습니다.');
+      (base.source==='Audio'?'음원 추정치 · 정밀 비교에는 기준곡 MIDI도 필요합니다.':base.artist?'':'아티스트 미확인');
   }
   for (const name of ['Key', 'Purpose', 'Min', 'Max', 'Genre', 'Exclude', 'Order'])
     el(name).onchange = () => {

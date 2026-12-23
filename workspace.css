@@ -140,3 +140,15 @@ body[data-space=lab] main {padding-bottom:180px}
 button:focus-visible,summary:focus-visible {outline:2px solid var(--lime)}
 html {scroll-padding-bottom:180px}
 @media(max-width:900px){html{scroll-padding-bottom:230px}}
+#recordingPanel canvas,#recordingProgress {display:block;width:100%;background:var(--surface);border-radius:8px}
+#recordingPanel canvas {height:100px}
+#recordingPanel p {white-space:pre-line;font-size:14px}
+#recordingPanel details p {max-height:19rem;overflow:auto;overflow-wrap:anywhere}
+#waveBox {position:relative;overflow:hidden}
+#waveBox span {position:absolute;top:0;bottom:0;left:0;width:2px;background:white;pointer-events:none}
+#recordingSummary {font-size:18px}
+#recordingResult {margin-top:24px}
+@media(max-width:500px){
+  #labTabs {display:grid;grid-template-columns:1fr 1fr}
+  #labTabs button {font-size:14px}
+}

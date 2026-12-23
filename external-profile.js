@@ -34,7 +34,7 @@ globalThis.externalProfiles = (() => {
       ...data,
     };
     if (!text(t.id) || !text(t.title)) invalid(source, 'id/title');
-    if (source !== 'MIDI' && !text(t.artist)) invalid(source, 'artist');
+    if (source !== 'MIDI' && source !== 'Audio' && !text(t.artist)) invalid(source, 'artist');
     if (t.mbid && !validId(t.mbid)) invalid(source, 'mbid');
     if (t.bpm != null && (!positive(t.bpm) || t.bpm < 30 || t.bpm > 300)) invalid(source, 'bpm');
     const fields = [
@@ -174,5 +174,14 @@ globalThis.externalProfiles = (() => {
     for (const c of norm(artist)) hash = (hash * 31 + c.codePointAt(0)) >>> 0;
     return hash % 64;
   }
-  return { bucket, midi, acoustic, apple, brainz, same, check, norm, invalid };
+  function recording(name, result) {
+    const {key,mode,strength} = result.key || {};
+    const scale = key == null ? null : (mode==='major'?[0,2,4,5,7,9,11]:[0,2,3,5,7,8,10]).map(x=>(x+key)%12);
+    return make('Audio', {
+      id:'audio:'+name,title:name,duration:result.duration,bpm:result.bpm,
+      key:key??null,mode:mode??null,scale,confidence:strength??null,
+      onsetRate:result.onsets.length/result.duration,timbre:result.centroid
+    });
+  }
+  return { recording, bucket, midi, acoustic, apple, brainz, same, check, norm, invalid };
 })();

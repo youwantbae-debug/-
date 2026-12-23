@@ -127,6 +127,7 @@ $('scrub').oninput = () => {
 };
 $('toggle').onclick = () => {
   if (!transport) return $('songPause').click();
+  if (transport.player.isRecording) return transport.player.toggle();
   if (transport.player.isSong) $('songPause').click();
   else if (audio.state === 'running') audio.suspend();
   else audio.resume();
@@ -135,7 +136,7 @@ let lastMode;
 function syncDock() {
   const player = transport?.player;
   const pausedSong = !player && $('songPause').textContent === '이어서 재생';
-  const playing = !!player && audio?.state === 'running';
+  const playing = player?.isRecording ? player.playing : !!player && audio?.state === 'running';
   const mode = playing ? 'pause' : 'play';
   if (lastMode !== mode) {
     icon($('toggle').firstElementChild, mode);
@@ -206,12 +207,12 @@ for (let i=0;i<51;i++) {
   path.setAttribute('opacity',.22+i*.014);
   $('ribbon').append(path);
 }
-const analysisPanels = [$('singleAnalysis'),$('partners'),$('compat')];
+const analysisPanels = [$('singleAnalysis'),$('recordingPanel'),$('partners'),$('compat')];
 [...$('labTabs').children].forEach((button,index) => {
   button.onclick = () => {
     analysisPanels.forEach((panel,i) => {
       panel.hidden = i !== index;
-      if (i) panel.open = !panel.hidden;
+      if (i>1) panel.open = !panel.hidden;
       $('labTabs').children[i].setAttribute('aria-pressed', i === index);
     });
   };

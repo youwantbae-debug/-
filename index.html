@@ -98,7 +98,41 @@
   <p id="catalogNotice" role="status" hidden></p>
   <div id="lab" hidden>
     <h2>음악 분석</h2>
-    <div class="subnav" id="labTabs"><button id="profileTab" aria-pressed="true">MIDI 분석</button><button id="partnerTab">재작곡용 추천</button><button id="matchTab">정밀 궁합</button></div>
+    <div class="subnav" id="labTabs"><button id="profileTab" aria-pressed="true">MIDI 분석</button><button id="recordingTab">음원 분석</button><button id="partnerTab">재작곡용 추천</button><button id="matchTab">정밀 궁합</button></div>
+    <section id="recordingPanel" hidden>
+      <h3>음원 분석</h3>
+      <p id="recordingLimit"></p>
+      <div class="row">
+        <input id="recordingFile" type="file" accept=".mp3,.wav,.flac,.m4a,.ogg" aria-label="음원 파일">
+        <select id="recordingDepth" aria-label="분석 정밀도"><option>빠르게</option><option>정밀하게</option></select>
+        <button id="recordingRun" class="primary">분석 시작</button>
+        <button id="recordingCancel" hidden>취소</button>
+      </div>
+      <progress hidden max="100" id="recordingProgress" aria-label="음원 분석 진행률"></progress>
+      <p id="recordingStatus" role="status"></p>
+      <div id="recordingResult" hidden>
+        <h3 id="recordingTitle"></h3>
+        <p id="recordingInfo"></p>
+        <div id="waveBox"><canvas id="wavePlot" width="1200" height="144" aria-label="파형과 추정 비트"></canvas><span></span></div>
+        <div class="row"><button id="recordingPlay">재생</button><small id="recordingHint"></small></div>
+        <strong id="recordingSummary"></strong>
+        <div class="row"><button id="recordingRecommend" class="primary">재작곡용 음악 추천</button></div>
+        <small>음향 기반 예상치입니다. 정밀 궁합과 재작곡에는 두 MIDI 파일이 필요합니다.</small>
+        <details><summary>상세 분석 · 음량과 음색</summary>
+          <p id="recordingMeasures"></p>
+          <h4>주파수별 에너지 · 0–22.05 kHz (멜 간격)</h4>
+          <canvas id="frequencyPlot" width="960" height="120"></canvas>
+          <h4>2초 구간별 RMS</h4>
+          <canvas id="energyPlot" width="960" height="120"></canvas>
+          <p id="recordingTone"></p>
+        </details>
+        <details><summary>화성 · 리듬 · 구조 추정</summary><p id="recordingHarmony"></p><p id="recordingRhythm"></p></details>
+        <details><summary>저장한 추천 목록</summary><p id="recordingList"></p></details>
+      </div>
+      <div class="row"><button id="recordingSave" disabled>분석 JSON 저장</button><button id="recordingLoad">JSON 불러오기</button>
+      <input type="file" id="recordingImport" accept=".json" hidden><button id="recordingProjects">프로젝트 관리</button></div>
+      <small>프로젝트와 JSON에는 분석 수치와 추천 기록만 저장됩니다. 원본은 이 탭에서만 사용합니다.</small>
+    </section>
     <div id="singleAnalysis">
       <h3>분석할 MIDI 파일</h3>
       <div class="row"><label>스튜디오 <select id="sourceSlot"><option>파일 1</option><option>파일 2</option></select></label><div class="pickFile"><label for="singleFile">또는 직접 선택</label><input id="singleFile" type="file" accept=".mid,.midi"></div></div>
@@ -106,6 +140,7 @@
     </div><details id="partners" hidden><summary>재작곡용 음악 추천</summary>
     <p>AcousticBrainz 공개 분석 자료 · MIDI 정밀 분석 전의 예상치입니다.</p>
     <div class="row"><label>기준 MIDI <input type="file" id="partnerFile" accept=".mid,.midi"></label><button id="partnerMidi">기준곡 분석 · 기본 파일 1</button></div>
+    <button id="chooseRecording">음원 분석으로 기준곡 선택</button>
     <div class="row"><input id="partnerQuery" placeholder="곡명 또는 아티스트" aria-label="기준 음악 검색"><button id="partnerSearch">iTunes 검색</button></div>
     <details><summary>직접 입력 또는 분석된 곡 찾기</summary>
     <div class="row"><label>BPM <input id="partnerTempo" type="number" min="30" max="300" step="any"></label><label>조성 <select id="partnerScale"></select></label><button id="partnerManual">입력값 사용</button></div>
@@ -1390,6 +1425,7 @@ $('rewriteSave').onclick = () => {
 <script src="./mood-core.js"></script>
 <script src="./discover.js"></script>
 <script src="./moods.js"></script>
+<script src="./recording.js"></script>
 <script src="./projects.js"></script>
 <script src="./compatibility-core.js"></script>
 <script src="./external-profile.js"></script>

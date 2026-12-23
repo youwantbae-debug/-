@@ -42,7 +42,7 @@
       if (mode === 'write') {
         const { id, name, created, modified } = value;
         records.put(value);
-        headers.put({ id, name, created, modified, titles: value.files.filter(Boolean).map(f => f.name) });
+        headers.put({ id, name, created, modified, titles: [...value.files.filter(Boolean).map(f => f.name), ...(value.recording ? [value.recording.name] : [])] });
       }
     });
   }
@@ -81,6 +81,7 @@
     const now = Date.now();
     return structuredClone({
       format: 'midi-room-1',
+      recording: recordingRoom.snapshot(),
       id: !copy && current ? current.id : uid(),
       created: !copy && current ? current.created : now,
       modified: now,
@@ -151,6 +152,7 @@
       (!p.song.result.sections?.[p.song.selected] || !Array.isArray(p.song.result.files) || !p.song.options)
     )
       bad();
+    if (p.recording != null) p.recording = recordingRoom.validate(p.recording);
     if (p.clip.versions.some((r) => typeof r.summary !== 'string')) bad();
   }
   async function prepare(p) {
@@ -186,13 +188,17 @@
     current = { id: p.id, created: p.created };
     title.value = p.name;
     memo.value = p.memo;
+    recordingRoom.restore(p.recording);
     const tab = tabs.find((t) => t.hash === '#' + p.panel) || tabs[0];
-    tab.click();
+    if (p.recording && !p.files.some(Boolean)) {
+      document.querySelector('#spaces a[href="#lab"]').click();
+      $('recordingTab').click();
+    } else tab.click();
   }
   async function load(p) {
     const parsed = await prepare(p);
     if (
-      (current || parts.some((f) => f.tracks.length) || memo.value) &&
+      (current || recordingRoom.snapshot() || parts.some((f) => f.tracks.length) || memo.value) &&
       !confirm('현재 작업을 교체합니다. 저장하지 않은 변경 사항은 사라집니다. 계속할까요?')
     )
       return;
