@@ -309,6 +309,7 @@ const transcription = (() => {
   el('Panel').ontoggle = mark;
   for (const k of ['Start', 'End', 'Sense']) el(k).oninput = mark;
   function busy(value) {
+    $('multiMode').disabled = value;
     picker.disabled = value;
     el('Inputs').disabled = value;
     el('Run').disabled = value || !recordingRoom.decoded();
@@ -436,9 +437,8 @@ const transcription = (() => {
     const f = file();
     downloadMidi([f], f.name);
   };
-  el('Use').onclick = async () => {
-    const target = el('Target').value,
-      f = file();
+  el('Use').onclick = () => send(file(), el('Target').value);
+  async function send(f, target) {
     try {
       if (target === '0' || target === '1') {
         const part = parts[+target];
@@ -472,6 +472,7 @@ const transcription = (() => {
   };
   return {
     validate,
+    send,
     snapshot: () => take,
     restore(data) {
       take = data;

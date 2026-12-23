@@ -62,7 +62,7 @@ const pitchEngine = (() => {
       w.postMessage({ begin: true, duration: end - start, sensitivity });
     });
   }
-  return { infer };
+  return { infer, dispose };
 })();
 
 function refinePitch(raw, opt, duration, scale = null) {

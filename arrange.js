@@ -59,6 +59,10 @@ const arrangementEngine = (() => {
     };
     if (notes[0].channel === 9)
       scores[notes.some((n) => [35, 36, 38, 40].includes(n.key)) ? 'Drums' : 'Percussion'] = 12;
+    // Only honor explicit MIDI Room export hints. Prioritize the selected role over inferred scores.
+    const override = /^(?:Vocal Melody|Bass|Accompaniment) \[MR:([A-Za-z ]+)\]$/.exec(name)?.[1];
+    if (notes[0].channel !== 9 && override && Object.hasOwn(scores, override))
+      return { role: override, manual: true, scores: { ...scores, [override]: 12 }, avg, density, program, confidence: null };
     const [[role, top], [, second]] = Object.entries(scores).sort((a, b) => b[1] - a[1]);
     return {
       role,
@@ -101,8 +105,7 @@ const arrangementEngine = (() => {
             '음 · ' +
             info.role +
             ' ' +
-            info.confidence +
-            '%',
+            (info.manual ? '직접 지정' : info.confidence + '%'),
         );
         const offset = (start - 1) * 4;
         const notes = all
@@ -159,8 +162,7 @@ const arrangementEngine = (() => {
             ' · ' +
             info.role +
             ' ' +
-            info.confidence +
-            '%',
+            (info.manual ? '직접 지정' : info.confidence + '%'),
         );
         phrases[i].push({ ...lane, ...info, notes });
       }
@@ -368,7 +370,7 @@ const arrangementEngine = (() => {
       );
       const strings = pick(
         (l) => pitched(l) && ['Strings', 'Pad'].includes(l.role) && ![lead, counter, backing].includes(l),
-        (l) => l.confidence,
+        (l) => l.manual ? 100 : l.confidence,
       );
       const drum = pick(
         (l) => l.drum,

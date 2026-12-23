@@ -515,11 +515,11 @@ const recordingRoom = (() => {
     snapshot: () => report,
     decoded:()=>buffer,
     player,
-    excerpt(start,end){
+    excerpt(start,end,relative=0){
       if(!buffer)return;
       stopAll();
       bounds={start,end};
-      offset=start;
+      offset=start+relative;
       player.toggle();
     },
     restore,

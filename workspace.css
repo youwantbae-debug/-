@@ -168,3 +168,13 @@ html {scroll-padding-bottom:180px}
 #stemRows strong {min-width:95px}
 #stemRows input {width:112px}
 #stemStats {display:block;margin:8px 0;line-height:1.6}
+#multi .row,#multiMode {margin-block:8px}
+#multiRows .row {padding:6px 0;border-bottom:1px solid #ffffff18}
+#multiRows select {width:min(185px,100%)}
+#multi input[type=range] {width:100px}
+#multiScroll {overflow:auto;max-width:100%;background:#101112}
+#multiStrip {position:relative}
+#pitchPanel #multiRoll {width:100%;height:320px;cursor:crosshair;max-width:none}
+#multiStrip i {position:absolute;top:0;bottom:0;width:1px;background:white;pointer-events:none}
+#multiProgress {width:100%}
+#multiInfo {display:block;margin:10px 0}

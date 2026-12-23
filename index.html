@@ -117,25 +117,29 @@
         <div class="row"><button id="recordingPlay">재생</button><small id="recordingHint"></small></div>
         <strong id="recordingSummary"></strong>
         <details id="pitchPanel">
-          <summary>AI MIDI 변환 · Basic Pitch</summary>
-          <p>분석한 음원의 음표와 강도를 추정합니다. 멜로디와 저음역은 음표 선택 방식이며 악기나 음색을 분리하지 않습니다.</p>
+          <summary>AI MIDI 변환</summary>
+          <label>변환 방식 <select id="multiMode"><option value="quick">빠른 변환 · 단일 트랙</option><option value="multi">다중 트랙 · 자동 분리</option><option value="custom">사용자 지정 · 그룹 선택</option></select></label>
+          <p>빠른 변환은 한 트랙으로, 다중 트랙은 보컬·베이스·혼합 반주·드럼으로 나누어 채보합니다.</p>
           <fieldset id="pitchInputs">
             <div class="row"><label>시작(초) <input id="pitchStart" type="number" min="0" step="any" value="0"></label>
             <label>끝(초) <input id="pitchEnd" type="number" min="0" step="any"></label><button id="pitchAll">전체</button>
             </div>
             <details id="stemPanel"><summary>AI 음원 분리 · HTDemucs</summary>
               <p>PC 권장 · 메모리를 3GB 이상 쓸 수 있습니다 · 먼저 5초로 시험하세요. 선택한 0.25~300초를 기기 내부에서 분리합니다.</p>
-              <details><summary>모델 준비 방법 · 개인 및 연구용</summary>
+              <label><input type="checkbox" id="allowModel"> 개인·연구용 조건에 동의하고 npm에서 모델 받기 · 최초 약 98 MB</label>
+              <a href="assets/stems/LICENSE.md" target="_blank" rel="noopener">사용 조건</a>
+              <details><summary>직접 모델 선택 · 캐시 관리</summary>
+              <p><a href="https://registry.npmjs.org/demucs/-/demucs-1.0.0.tgz" rel="noreferrer">배포자 패키지 받기</a> 후 .tgz 파일을 그대로 선택하세요. 압축 해제가 지원되지 않으면 다음 방법을 사용하세요.</p>
               <p>Node.js 설치 후 빈 폴더의 PowerShell에서 다음 두 줄을 실행하고 package 폴더의 htdemucs.onnx (174 MB)를 선택하세요. 가중치는 사이트에서 배포하지 않습니다.</p>
               <code>npm.cmd pack demucs@1.0.0 --ignore-scripts<br>tar -xf demucs-1.0.0.tgz package/htdemucs.onnx</code>
-              <a href="assets/stems/LICENSE.md" target="_blank" rel="noopener">사용 조건</a></details>
-              <input type="file" id="stemFile" accept=".onnx" aria-label="HTDemucs 모델">
+              <button id="forgetModel">모델 캐시 삭제</button>
+              <input type="file" id="stemFile"  accept=".onnx,.tgz" aria-label="HTDemucs 모델"></details>
               <button id="stemRun">선택 구간 분리</button><button id="stemStop" hidden>분리 취소</button>
               <progress id="stemProgress" hidden></progress><p role="status" id="stemStatus"></p>
               <div id="stemResult" hidden><div class="row"><button id="stemOriginal">원본</button><button id="stemMix">분리 믹스</button><button id="stemClear">분리 음원 비우기</button></div>
-              <div id="stemRows"></div><small>분리 잔류음도 음표로 검출될 수 있으니 Solo로 확인하세요. 하단 플레이어에서 위치와 재생을 제어합니다. 드럼은 재생과 WAV 저장만 지원합니다.</small></div>
+              <div id="stemRows"></div><small>분리 잔류음도 음표로 검출될 수 있으니 Solo로 확인하세요. 하단 플레이어에서 위치와 재생을 제어합니다. 드럼 MIDI는 다중 트랙에서 추정합니다.</small></div>
             </details>
-            <div class="row"><label>변환 대상 <select id="stemTarget"><option value="original">원본 · 표준</option><option value="strict">원본 · 잔음 억제</option></select></label>
+            <div id="quickOptions"><div class="row"><label>변환 대상 <select id="stemTarget"><option value="original">원본 · 표준</option><option value="strict">원본 · 잔음 억제</option></select></label>
             <label>보정 방식 <select id="pitchMode"><option value="all">전체 음표</option><option value="lead">주요 멜로디 중심</option><option value="low">저음역 중심 (52 이하)</option><option value="range">사용자 지정 음역</option></select></label></div>
             <details id="pitchAdvanced"><summary>검출 및 보정 설정</summary>
               <div class="row">
@@ -149,8 +153,37 @@
               <label><input type="checkbox" id="pitchWheel"> 피치 벤드 (단선율만)</label></div>
               <small>민감도와 구간은 재변환 시 반영합니다. 나머지는 즉시 적용됩니다. BPM은 시간 변환과 격자에 쓰며, 미확인 시 120을 사용합니다.</small>
             </details>
-          </fieldset>
-          <div class="row"><button class="primary" id="pitchRun">MIDI 변환 시작</button><button hidden id="pitchCancel">취소</button></div>
+          </div></fieldset>
+<section id="multi" hidden>
+  <details id="multiCustom" hidden><summary>그룹 선택 및 검출 설정</summary>
+    <div id="multiGroups"></div>
+    <small>드럼은 타격 시점과 주파수로 추정합니다. 미분류 타격은 직접 지정한 뒤 저장할 수 있습니다.</small>
+  </details>
+  <div class="row"><button class="primary" id="multiRun">다중 트랙 MIDI 변환 시작</button><button id="multiCancel" hidden>취소</button><button id="multiRetry" hidden>실패 그룹 재시도</button></div>
+  <progress id="multiProgress" max="1" hidden></progress>
+  <p id="multiStatus" role="status"></p>
+  <div id="multiResult" hidden>
+    <div class="row"><select id="multiVersion" aria-label="음표 버전"><option value="edited">보정 및 수정본</option><option value="raw">최초 검출</option></select>
+      <label>BPM <input type="number" id="multiBpm" min="30" max="300" step="any"></label>
+      <select id="multiView" aria-label="표시 트랙"></select></div>
+    <div id="multiRows"></div>
+    <div class="row"><button id="multiListen">원음</button><button id="multiMix">분리 믹스</button><button id="multiPlay" class="primary">MIDI 듣기</button><label>확대 <input type="range" min="1" max="32" value="1" id="multiZoom"></label></div>
+    <div id="multiScroll"><div id="multiStrip"><canvas id="multiRoll" height="320" aria-label="음표 선택"></canvas><i></i></div></div>
+    <small id="multiInfo"></small>
+    <div id="multiEdit" hidden>
+     <div class="row">
+     <label>음높이 <input type="number" id="editKey" min="0" max="127"></label><select id="editHit" aria-label="타격 종류"></select>
+     <label>시작(초) <input id="editStart" type="number" step=".001"></label>
+     <label>길이(초) <input id="editLength" type="number" step=".001"></label>
+     <label>강도 <input id="editVelocity" type="number" min="1" max="127"></label>
+     <button id="editApply">수정</button><button id="editDelete">음표 삭제</button></div>
+    </div>
+    <div class="row"><button id="multiUndo">실행 취소</button><button id="multiRedo">다시 실행</button><button id="multiReset">현재 보기 원본 복원</button></div>
+    <div class="row"><button id="multiSave" class="primary">전체 MIDI 저장</button><select id="multiTarget" aria-label="보내기"></select><button id="multiUse">전체 결과 사용</button></div>
+    <small>고정 BPM · 4/4 기준으로 실제 시간을 유지합니다. Solo·Mute·음량은 미리 듣기에만 적용됩니다. 트랙 이름은 분리 그룹, 악기는 재생용입니다.</small>
+  </div>
+</section>
+          <div id="quickResult"><div class="row"><button class="primary" id="pitchRun">MIDI 변환 시작</button><button hidden id="pitchCancel">취소</button></div>
           <progress id="pitchProgress" hidden max="100"></progress>
           <p id="pitchStatus" role="status"></p>
           <div id="pitchOutput" hidden>
@@ -168,7 +201,7 @@
             </select></label><button id="pitchUse">선택한 결과 사용</button></div>
             <small>스튜디오에 두 파일을 준비하면 합쳐 듣기, 구간 및 전체 곡 재작곡을 사용할 수 있습니다.</small>
           </div>
-          <a href="./assets/pitch/NOTICE.txt" target="_blank" rel="noopener">Basic Pitch · TensorFlow.js · Apache 2.0</a>
+          </div><a href="./assets/pitch/NOTICE.txt" target="_blank" rel="noopener">Basic Pitch · TensorFlow.js · Apache 2.0</a>
         </details>
 
         <div class="row"><button id="recordingRecommend" class="primary">재작곡용 음악 추천</button></div>
@@ -1426,7 +1459,7 @@ function midiBytes(notes, bpm, length, ppqn = 960, sections = [],meter="4/4") {
     const end = Math.min(endTick, Math.max(start + 1, Math.round((note.beat + note.beats) * ppqn)));
     events.push({ tick: start, order: 1, bytes: [144 | ch, note.key, note.velocity] });
     events.push({ tick: end, order: 0, bytes: [128 | ch, note.key, 0] });
-    if (name === 'Basic Pitch' && note.bends?.length) {
+    if ((name === 'Basic Pitch'||note.transcribed) && note.bends?.length) {
       for (const [seconds, shift] of note.bends) {
         const wheel = Math.min(16383, Math.max(0, Math.round(8192 + shift * 8192 / 6)));
         const tick = start + Math.round(seconds * ppqn * bpm / 60);
@@ -1492,6 +1525,8 @@ $('rewriteSave').onclick = () => {
 <script src="./pitch-engine.js"></script>
 <script src="./stems.js"></script>
 <script src="./transcribe.js"></script>
+<script src="./multi-core.js"></script>
+<script src="./multi.js"></script>
 <script src="./projects.js"></script>
 <script src="./compatibility-core.js"></script>
 <script src="./external-profile.js"></script>

@@ -75,7 +75,7 @@ function parseMidi(buffer) {
       if (key > 127 || velocity > 127) throw Error('MIDI 음표 정보가 올바르지 않습니다.');
       if (kind === 12) programs[channel].push({tick, order: pos, program: key});
       const id = channel * 128 + key;
-      if (kind === 14 && name === 'Basic Pitch' && active.size === 1) {
+      if (kind === 14 && ['Basic Pitch','Vocal Melody','Bass','Accompaniment'].includes(name.split(' [MR:')[0]) && active.size === 1) {
         const shift = ((velocity * 128 + key) - 8192) * 6 / 8192;
         for (const queue of active.values()) {
           const note = queue[0];

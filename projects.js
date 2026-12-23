@@ -83,6 +83,7 @@
       format: 'midi-room-1',
       recording: recordingRoom.snapshot(),
       transcription: transcription.snapshot(),
+      multi: multiRoom.snapshot(),
       id: !copy && current ? current.id : uid(),
       created: !copy && current ? current.created : now,
       modified: now,
@@ -154,6 +155,7 @@
     )
       bad();
     if (p.recording != null) p.recording = recordingRoom.validate(p.recording);
+    if (p.multi != null) multiCore.validate(p.multi, p.recording);
     if (p.transcription != null) p.transcription=transcription.validate(p.transcription,p.recording);
     if (p.clip.versions.some((r) => typeof r.summary !== 'string')) bad();
   }
@@ -192,6 +194,7 @@
     memo.value = p.memo;
     recordingRoom.restore(p.recording);
     if(p.transcription)transcription.restore(p.transcription);
+    if (p.multi) multiRoom.restore(p.multi);
     const tab = tabs.find((t) => t.hash === '#' + p.panel) || tabs[0];
     if (p.recording && !p.files.some(Boolean)) {
       document.querySelector('#spaces a[href="#lab"]').click();

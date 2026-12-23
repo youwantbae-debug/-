@@ -1,5 +1,16 @@
 'use strict';
 const stems = (() => {
+  let finish;
+  $('forgetModel').onclick = async () => {
+    dispose();
+    try {
+      await caches.delete('room-htdemucs-1.0.0');
+      status('모델 캐시 삭제 완료');
+    } catch {
+      status('캐시 접근 불가');
+    }
+  };
+
   const names = {
     original: '원본',
     strict: '잔음 억제',
@@ -156,8 +167,18 @@ const stems = (() => {
   }
   function busy(v) {
     working = v;
+    $('forgetModel').disabled = v;
     $('stemHistory').disabled = v;
-    for (const k of ['stemTarget', 'stemRun', 'stemFile', 'pitchStart', 'pitchEnd', 'pitchAll', 'pitchRun', 'stemClear'])
+    for (const k of [
+      'stemTarget',
+      'stemRun',
+      'stemFile',
+      'pitchStart',
+      'pitchEnd',
+      'pitchAll',
+      'pitchRun',
+      'stemClear',
+    ])
       $(k).disabled = v;
     $('stemStop').hidden = $('stemProgress').hidden = !v;
   }
@@ -165,6 +186,8 @@ const stems = (() => {
     dispose();
     busy(false);
     status(s);
+    finish?.(Error(s));
+    finish = null;
   }
   $('stemStop').onclick = () => fail('분리를 취소했습니다.');
   function clear() {
@@ -181,8 +204,12 @@ const stems = (() => {
       file = $('stemFile').files[0],
       from = Math.round(+$('pitchStart').value * 44100),
       to = Math.min(buf?.length, Math.round(+$('pitchEnd').value * 44100));
+    if (working) return;
     if (!buf) return status('먼저 음원을 분석하세요.');
-    if (file?.size !== 174263526) return status('모델 준비 방법을 확인하고 htdemucs.onnx를 선택하세요.');
+    if (!file && !$('allowModel').checked)
+      return status('개인·연구용 조건에 동의하거나 직접 파일을 선택하세요.');
+    if (file && ![174263526, 98176342].includes(file.size))
+      return status('모델 준비 방법을 확인하고 htdemucs.onnx를 선택하세요.');
     if (
       !$('pitchStart').value ||
       from < 0 ||
@@ -192,6 +219,7 @@ const stems = (() => {
     )
       return status('음원 안에서 0.25~300초를 선택하세요.');
     stopAll();
+    pitchEngine.dispose();
     busy(true);
     clearTimeout(timer);
     $('stemProgress').removeAttribute('value');
@@ -203,6 +231,11 @@ const stems = (() => {
       w.onmessage = ({ data: d }) => {
         if (w !== worker) return;
         if (d.error) return fail(d.error);
+        if (d.download != null) {
+          $('stemProgress').value = d.download / 100;
+          return status('모델 다운로드 및 압축 해제 ' + d.download + '%');
+        }
+        if (d.loading) return status('검증 완료 · 모델 로딩 중…');
         if (!d.tracks) {
           $('stemProgress').value = d.done / d.total;
           return status('분리 중 · ' + d.done + ' / ' + d.total);
@@ -240,14 +273,18 @@ const stems = (() => {
               ((performance.now() - t0) / 1000).toFixed(1) +
               '초',
           );
-          timer = setTimeout(dispose, 30000);
+          if (finish) {
+            dispose();
+            finish();
+            finish = null;
+          } else timer = setTimeout(dispose, 30000);
         } catch (e) {
           fail(e.message);
         }
       };
       const channels = [0, 1].map((i) => buf.getChannelData(i % buf.numberOfChannels).slice(from, to));
       w.postMessage(
-        { file, channels },
+        { file, channels, allow: $('allowModel').checked },
         channels.map((a) => a.buffer),
       );
     } catch (e) {
@@ -256,6 +293,30 @@ const stems = (() => {
   };
   return {
     names,
+    player,
+    dispose,
+    playAt(pos) {
+      stopAll();
+      offset = pos;
+      original = false;
+      player.toggle();
+    },
+    ensure(start, end) {
+      const t = tracks[0];
+      if (t && Math.abs(start - t.start) < 0.00005 && Math.abs(end - start - t.duration) < 0.00005) {
+        dispose();
+        return Promise.resolve();
+      }
+      if (working) return Promise.reject(Error('분리 중입니다.'));
+      return new Promise((resolve, reject) => {
+        finish = (e) => (e ? reject(e) : resolve());
+        $('stemRun').onclick();
+        if (!working && finish) {
+          finish(Error($('stemStatus').textContent));
+          finish = null;
+        }
+      });
+    },
     get working() {
       return working;
     },
