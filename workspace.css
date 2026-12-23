@@ -163,3 +163,8 @@ html {scroll-padding-bottom:180px}
 #pitchPanel label {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #pitchPanel select {max-width:100%}
 #pitchSelection {position:absolute;inset:0;pointer-events:none;border-inline:2px solid var(--lime);background:#b9f27412}
+#stemPanel :is(input,code,progress), #stemHistory {max-width:100%; overflow-wrap:anywhere}
+#stemRows .row {padding:8px 0; border-bottom:1px solid #ffffff18}
+#stemRows strong {min-width:95px}
+#stemRows input {width:112px}
+#stemStats {display:block;margin:8px 0;line-height:1.6}

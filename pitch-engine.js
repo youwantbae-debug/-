@@ -102,9 +102,10 @@ function refinePitch(raw, opt, duration, scale = null) {
     }
     return true;
   });
+  if (opt.Mode === 'low' && opt.Source === 'bass' && opt.Denoise) return joinFragments(clean, false);
   if (opt.Mode !== 'lead') return clean;
   // A small tie-breaker for competing attacks; never retune a detected pitch.
-  const rank = n => n.key + n.velocity * 0.32 + (scale?.includes(n.key % 12) ? 1.5 : 0);
+  const rank = (n) => n.key + n.velocity * 0.32 + (scale?.includes(n.key % 12) ? 1.5 : 0);
   const melody = [];
   for (const n of clean) {
     const p = melody.at(-1);
@@ -115,5 +116,27 @@ function refinePitch(raw, opt, duration, scale = null) {
       melody.push(n);
     }
   }
-  return melody.filter((n) => n.duration * 1000 >= opt.Min);
+  return (opt.Source === 'vocals' && opt.Denoise ? joinFragments(melody, true) : melody).filter(
+    (n) => n.duration * 1000 >= opt.Min,
+  );
+}
+
+// Only join adjacent fragments in monophonic presets. Keep strong re-attacks.
+function joinFragments(notes, voice) {
+  const out = [];
+  for (const n of notes) {
+    const p = out.at(-1);
+    if (
+      p &&
+      p.key === n.key &&
+      n.start - p.start - p.duration <= (voice ? 0.048 : 0.022) &&
+      (n.duration < 0.18 || p.duration < 0.16) &&
+      n.velocity <= p.velocity * (voice ? 1.08 : 1)
+    ) {
+      const shift = n.start - p.start;
+      p.bends = p.bends.filter(([t]) => t < shift).concat(n.bends.map(([t, v]) => [t + shift, v]));
+      p.duration = Math.max(p.duration, shift + n.duration);
+    } else out.push(n);
+  }
+  return out;
 }

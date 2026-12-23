@@ -17,6 +17,79 @@ const transcription = (() => {
   const numeric = ['Bpm', 'Min', 'Low', 'High', 'Grid', 'Program'];
   const controls = [...numeric, 'Mode', 'Version', 'Wheel', 'Denoise'];
   for (const [id, name] of Object.entries(instruments)) el('Program').add(new Option(name, id));
+  const history = [],
+    picker = $('stemHistory'),
+    target = $('stemTarget');
+  const presets = {
+    original: [50, 80, 21, 108, 'all'],
+    strict: [35, 110, 21, 108, 'all'],
+    bass: [44, 95, 24, 52, 'low'],
+    vocals: [46, 100, 40, 88, 'lead'],
+    other: [44, 95, 21, 108, 'all'],
+  };
+  function remember(item) {
+    if (!history.includes(item)) {
+      history.unshift(item);
+      history.splice(6);
+    }
+    picker.replaceChildren(
+      ...history.map(
+        (x, i) =>
+          new Option(
+            stems.names[x.source || 'original'] +
+              ' · ' +
+              x.start +
+              '–' +
+              x.end +
+              '초 · ' +
+              x.raw.length +
+              '음',
+            i,
+          ),
+      ),
+    );
+    picker.value = history.indexOf(item);
+  }
+  picker.onchange = () => {
+    if (!job && !stems.working) transcription.restore(history[+picker.value]);
+  };
+  target.onchange = () => {
+    const track = stems.find(target.value);
+    if (track) {
+      el('Start').value = track.start;
+      el('End').value = track.start + track.duration;
+    }
+    const values = presets[target.value];
+    ['Sense', 'Min', 'Low', 'High', 'Mode'].forEach((k, i) => (el(k).value = values[i]));
+    mark();
+    status('대상에 맞춘 설정입니다. MIDI 변환 시작을 눌러 적용하세요.');
+  };
+  function describe(list) {
+    const pitch = [0, 0, 0],
+      length = [0, 0, 0],
+      events = [];
+    let count = 0,
+      max = 0;
+    for (const n of list) {
+      pitch[n.key < 48 ? 0 : n.key < 72 ? 1 : 2]++;
+      length[n.duration < 0.1 ? 0 : n.duration < 0.5 ? 1 : 2]++;
+      events.push([n.start, 1], [n.start + n.duration, -1]);
+    }
+    for (const [, delta] of events.sort((a, b) => a[0] - b[0] || a[1] - b[1]))
+      max = Math.max(max, (count += delta));
+    return (
+      '저·중·고음 (<48 / 48~71 / 72+) ' +
+      pitch.join('/') +
+      ' · 길이 (<100 / 100~499 / 500+ ms) ' +
+      length.join('/') +
+      ' · 최대 동시 ' +
+      max +
+      ' · 원본 중 잡음 후보 (80ms 미만 또는 강도 33 미만) ' +
+      take.raw.filter((n) => n.velocity < 33 || n.duration < 0.08).length +
+      '개' +
+      (take.ms ? ' · 추출 ' + (take.ms / 1000).toFixed(2) + '초' : '')
+    );
+  }
   function options() {
     return Object.fromEntries(
       controls.map((k) => [
@@ -90,6 +163,7 @@ const transcription = (() => {
     });
     return {
       raw,
+      source: Object.hasOwn(presets, t.source) ? t.source : 'original',
       start: t.start,
       end: t.end,
       sensitivity: t.sensitivity,
@@ -143,12 +217,17 @@ const transcription = (() => {
   function refresh() {
     if (!take) return;
     preview.stop();
-    const o = options();
+    const o = { ...options(), Source: take.source };
     const ok = valid(o);
     if (ok) take.opt = o;
     const raw = take.raw,
       d = take.end - take.start;
-    notes = ok ? (o.Version === 'raw' ? raw : refinePitch(raw, o, d, recordingRoom.snapshot().profile.scale)) : [];
+    notes = ok
+      ? o.Version === 'raw'
+        ? raw
+        : refinePitch(raw, o, d, recordingRoom.snapshot().profile.scale)
+      : [];
+    $('stemStats').textContent = describe(notes);
     const poly = notes.some((n, i) => i && notes[i - 1].start + notes[i - 1].duration > n.start + 1e-7);
     const wheel = o.Wheel && !poly;
     notes = notes.map((n) => ({
@@ -230,6 +309,7 @@ const transcription = (() => {
   el('Panel').ontoggle = mark;
   for (const k of ['Start', 'End', 'Sense']) el(k).oninput = mark;
   function busy(value) {
+    picker.disabled = value;
     el('Inputs').disabled = value;
     el('Run').disabled = value || !recordingRoom.decoded();
     el('Cancel').hidden = el('Progress').hidden = !value;
@@ -250,6 +330,8 @@ const transcription = (() => {
   window.addEventListener('recordingchange', () => {
     cancel();
     preview.stop();
+    history.length = 0;
+    picker.replaceChildren();
     take = null;
     notes = [];
     status(recordingRoom.decoded() ? '' : '원본을 재생하거나 다시 변환하려면 음원을 다시 분석하세요.');
@@ -260,14 +342,25 @@ const transcription = (() => {
   });
   el('Run').onclick = async () => {
     const buf = recordingRoom.decoded();
-    if (!buf || job) return;
+    if (!buf || job || stems.working) return;
+    const source = target.value,
+      track = stems.find(source);
     const start = +el('Start').value,
       end = +el('End').value,
       sensitivity = +el('Sense').value;
     if (!el('Start').value || start < 0 || end > buf.duration + 0.0001 || end - start < 0.25)
       return status('음원 안에서 0.25초 이상 선택하세요.');
     if (!valid(options())) return status('BPM, 음역과 최소 음표 길이를 확인하세요.');
-    if (take && start === take.start && end === take.end && sensitivity === take.sensitivity) {
+    if (track && (start < track.start - 0.00005 || end > track.start + track.duration + 0.00005))
+      return status('분리한 범위 안에서 선택하세요.');
+    if (
+      take &&
+      source === take.source &&
+      (!track || take.sourceId === track.sourceId) &&
+      start === take.start &&
+      end === take.end &&
+      sensitivity === take.sensitivity
+    ) {
       refresh();
       status('기존 추출 음표를 재사용했습니다.');
       return;
@@ -280,8 +373,12 @@ const transcription = (() => {
     const t = performance.now();
     try {
       const raw = await pitchEngine.infer(
-        buf,
-        { start, end, sensitivity },
+        track?.buffer || buf,
+        {
+          start: track ? Math.max(0, start - track.start) : start,
+          end: track ? Math.min(track.duration, end - track.start) : end,
+          sensitivity,
+        },
         controller.signal,
         (stage, pct) => {
           status(stage + ' · ' + Math.floor(pct) + '%');
@@ -289,7 +386,18 @@ const transcription = (() => {
         },
       );
       if (job !== controller) return;
-      take = { start, end, sensitivity, raw, opt: options() };
+      take = {
+        start,
+        end,
+        sensitivity,
+        raw,
+        opt: options(),
+        source,
+        sourceId: track?.sourceId,
+        ms: performance.now() - t,
+      };
+      if (track) track.analysis = { start, end, sensitivity, count: raw.length };
+      remember(take);
       refresh();
       status('변환 완료 · ' + ((performance.now() - t) / 1000).toFixed(1) + '초');
     } catch (e) {
@@ -367,6 +475,8 @@ const transcription = (() => {
     snapshot: () => take,
     restore(data) {
       take = data;
+      remember(data);
+      target.value = stems.find(data.source) || data.source === 'strict' ? data.source : 'original';
       el('Panel').open = true;
       for (const k of controls) el(k)[el(k).type === 'checkbox' ? 'checked' : 'value'] = take.opt[k];
       el('Start').value = take.start;

@@ -122,6 +122,20 @@
           <fieldset id="pitchInputs">
             <div class="row"><label>시작(초) <input id="pitchStart" type="number" min="0" step="any" value="0"></label>
             <label>끝(초) <input id="pitchEnd" type="number" min="0" step="any"></label><button id="pitchAll">전체</button>
+            </div>
+            <details id="stemPanel"><summary>AI 음원 분리 · HTDemucs</summary>
+              <p>PC 권장 · 메모리를 3GB 이상 쓸 수 있습니다 · 먼저 5초로 시험하세요. 선택한 0.25~300초를 기기 내부에서 분리합니다.</p>
+              <details><summary>모델 준비 방법 · 개인 및 연구용</summary>
+              <p>Node.js 설치 후 빈 폴더의 PowerShell에서 다음 두 줄을 실행하고 package 폴더의 htdemucs.onnx (174 MB)를 선택하세요. 가중치는 사이트에서 배포하지 않습니다.</p>
+              <code>npm.cmd pack demucs@1.0.0 --ignore-scripts<br>tar -xf demucs-1.0.0.tgz package/htdemucs.onnx</code>
+              <a href="assets/stems/LICENSE.md" target="_blank" rel="noopener">사용 조건</a></details>
+              <input type="file" id="stemFile" accept=".onnx" aria-label="HTDemucs 모델">
+              <button id="stemRun">선택 구간 분리</button><button id="stemStop" hidden>분리 취소</button>
+              <progress id="stemProgress" hidden></progress><p role="status" id="stemStatus"></p>
+              <div id="stemResult" hidden><div class="row"><button id="stemOriginal">원본</button><button id="stemMix">분리 믹스</button><button id="stemClear">분리 음원 비우기</button></div>
+              <div id="stemRows"></div><small>분리 잔류음도 음표로 검출될 수 있으니 Solo로 확인하세요. 하단 플레이어에서 위치와 재생을 제어합니다. 드럼은 재생과 WAV 저장만 지원합니다.</small></div>
+            </details>
+            <div class="row"><label>변환 대상 <select id="stemTarget"><option value="original">원본 · 표준</option><option value="strict">원본 · 잔음 억제</option></select></label>
             <label>보정 방식 <select id="pitchMode"><option value="all">전체 음표</option><option value="lead">주요 멜로디 중심</option><option value="low">저음역 중심 (52 이하)</option><option value="range">사용자 지정 음역</option></select></label></div>
             <details id="pitchAdvanced"><summary>검출 및 보정 설정</summary>
               <div class="row">
@@ -140,6 +154,7 @@
           <progress id="pitchProgress" hidden max="100"></progress>
           <p id="pitchStatus" role="status"></p>
           <div id="pitchOutput" hidden>
+            <label>변환 비교 <select id="stemHistory"></select></label><small id="stemStats"></small>
             <div class="row"><label>결과 <select id="pitchVersion"><option value="clean">보정 MIDI</option><option value="raw">원본 추출 MIDI</option></select></label>
             <label>재생 악기 <select id="pitchProgram"></select></label>
             <label>확대 <input id="pitchZoom" type="range" min="1" max="16" value="1"></label></div>
@@ -1475,6 +1490,7 @@ $('rewriteSave').onclick = () => {
 <script src="./moods.js"></script>
 <script src="./recording.js"></script>
 <script src="./pitch-engine.js"></script>
+<script src="./stems.js"></script>
 <script src="./transcribe.js"></script>
 <script src="./projects.js"></script>
 <script src="./compatibility-core.js"></script>
