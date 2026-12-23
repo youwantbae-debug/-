@@ -71,6 +71,10 @@ function readSoundFont(bytes, context) {
       const cents = (note.key - (z[58] ?? s.pitch)) * (z[56] ?? 100) +
         (z[51] || 0) * 100 + (z[52] || 0) + s.correction;
       src.playbackRate.value = 2 ** (cents / 1200);
+      for (const [seconds, shift] of note.bends || []) {
+        const relative = Math.max(0, seconds - (note.bendOffset || 0));
+        if (relative < note.duration) src.detune.setValueAtTime(shift * 100 / 3, time + relative);
+      }
       if (z[54] & 1) {
         src.loopStart = (s.loopStart + (z[2] || 0)) / s.rate;
         src.loopEnd = (s.loopEnd + (z[3] || 0)) / s.rate;

@@ -152,3 +152,14 @@ html {scroll-padding-bottom:180px}
   #labTabs {display:grid;grid-template-columns:1fr 1fr}
   #labTabs button {font-size:14px}
 }
+#pitchInputs {margin:0;padding:0;border:0}
+#pitchPanel input[type=number] {width:92px}
+#pitchPanel> a {margin-top:16px;font-size:12px;color:var(--muted)}
+#pitchProgress {width:100%}
+#pitchViewport {overflow-x:auto;max-width:100%;border-radius:8px}
+#pitchStrip {position:relative}
+#pitchStrip i {position:absolute;width:2px;inset:0 auto 0 0;background:white;pointer-events:none}
+#pitchPanel #pitchRoll {height:220px;cursor:crosshair}
+#pitchPanel label {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#pitchPanel select {max-width:100%}
+#pitchSelection {position:absolute;inset:0;pointer-events:none;border-inline:2px solid var(--lime);background:#b9f27412}

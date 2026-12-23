@@ -21,6 +21,7 @@ const recordingRoom = (() => {
   const time = (t) => formatTime(t);
   const list = (xs) => (xs.length ? xs.join(' · ') : '검출 안 됨');
   const cursor = document.querySelector('#waveBox span');
+  let bounds=null;
   let source,
     gain,
     offset = 0,
@@ -61,6 +62,7 @@ const recordingRoom = (() => {
     },
     reset() {
       halt();
+      bounds=null;
       offset = 0;
       tick();
       activePlayers.delete(player);
@@ -79,7 +81,8 @@ const recordingRoom = (() => {
         player.reset();
         status('브라우저에서 오디오 재생을 허용하세요.');
       });
-      if (offset >= buffer.duration) offset = 0;
+      const from=bounds?.start??0,to=bounds?.end??buffer.duration;
+      if(offset>=to)offset=from;
       source = audio.createBufferSource();
       source.buffer = buffer;
       gain = audio.createGain();
@@ -87,9 +90,9 @@ const recordingRoom = (() => {
       source.connect(gain).connect(audio.destination);
       source.onended = () => player.reset();
       started = audio.currentTime;
-      source.start(0, offset);
+      source.start(0,offset,to-offset);
       activePlayers.add(player);
-      transport = { player, from: 0, to: buffer.duration, seek };
+      transport = { player, from, to, seek };
       el('Play').textContent = '일시정지';
       tick();
     },
@@ -98,7 +101,7 @@ const recordingRoom = (() => {
     if (!buffer) return;
     const resume = !!source;
     halt();
-    offset = Math.max(0, Math.min(value, buffer.duration));
+    offset = Math.max(bounds?.start??0, Math.min(value, bounds?.end??buffer.duration));
     if (resume) player.toggle();
     else tick();
   }
@@ -324,6 +327,7 @@ const recordingRoom = (() => {
   }
   function busy(on) {
     for (const id of ['Run', 'Depth', 'Load', 'File']) el(id).disabled = on;
+    $('pitchRun').disabled=on||!buffer;
     el('Progress').hidden = el('Cancel').hidden = !on;
   }
   function restore(data, decoded = null) {
@@ -337,6 +341,7 @@ const recordingRoom = (() => {
     if (data) el('Depth').selectedIndex = data.fast ? 0 : 1;
     status('');
     show();
+    window.dispatchEvent(new Event('recordingchange'));
   }
   // decodeAudioData resamples to the context rate. Keep source headers separate.
   function headerRate(bytes) {
@@ -438,6 +443,7 @@ const recordingRoom = (() => {
       if (duration < 3 || duration > maxTime) throw Error('지원 길이 초과 또는 3초 미만입니다.');
       player.reset();
       buffer = null;
+      window.dispatchEvent(new Event('recordingunload'));
       lastFile = null;
       el('Play').disabled = true;
       if (report) el('Hint').textContent = '이전 분석 결과 · 원음 재생을 위해 다시 분석하세요.';
@@ -507,6 +513,15 @@ const recordingRoom = (() => {
   };
   return {
     snapshot: () => report,
+    decoded:()=>buffer,
+    player,
+    excerpt(start,end){
+      if(!buffer)return;
+      stopAll();
+      bounds={start,end};
+      offset=start;
+      player.toggle();
+    },
     restore,
     validate,
     remember(profile, items, append) {

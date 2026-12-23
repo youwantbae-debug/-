@@ -75,6 +75,13 @@ function parseMidi(buffer) {
       if (key > 127 || velocity > 127) throw Error('MIDI 음표 정보가 올바르지 않습니다.');
       if (kind === 12) programs[channel].push({tick, order: pos, program: key});
       const id = channel * 128 + key;
+      if (kind === 14 && name === 'Basic Pitch' && active.size === 1) {
+        const shift = ((velocity * 128 + key) - 8192) * 6 / 8192;
+        for (const queue of active.values()) {
+          const note = queue[0];
+          if (note?.channel === channel) (note.bends ??= []).push([tick, shift]);
+        }
+      }
       if (kind === 9 && velocity) {
         const note = { tick, order: pos, end: tick + 1, channel, key, velocity };
         notes.push(note);
@@ -131,6 +138,7 @@ function parseMidi(buffer) {
       note.beat = note.tick / ppqn;
       note.beats = (note.end - note.tick) / ppqn;
       note.start = beatTime(note.beat);
+      if (note.bends) note.bends = note.bends.map(([tick, shift]) => [beatTime(tick / ppqn) - note.start, shift]);
       note.duration = beatTime(note.end / ppqn) - note.start;
       endBeat = Math.max(endBeat, note.end / ppqn);
     }

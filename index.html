@@ -101,7 +101,7 @@
     <div class="subnav" id="labTabs"><button id="profileTab" aria-pressed="true">MIDI 분석</button><button id="recordingTab">음원 분석</button><button id="partnerTab">재작곡용 추천</button><button id="matchTab">정밀 궁합</button></div>
     <section id="recordingPanel" hidden>
       <h3>음원 분석</h3>
-      <p id="recordingLimit"></p>
+      <p id="recordingLimit"></p><small>분석을 마치면 같은 음원으로 AI MIDI 변환을 시작할 수 있습니다.</small>
       <div class="row">
         <input id="recordingFile" type="file" accept=".mp3,.wav,.flac,.m4a,.ogg" aria-label="음원 파일">
         <select id="recordingDepth" aria-label="분석 정밀도"><option>빠르게</option><option>정밀하게</option></select>
@@ -113,9 +113,49 @@
       <div id="recordingResult" hidden>
         <h3 id="recordingTitle"></h3>
         <p id="recordingInfo"></p>
-        <div id="waveBox"><canvas id="wavePlot" width="1200" height="144" aria-label="파형과 추정 비트"></canvas><span></span></div>
+        <div id="waveBox"><canvas id="wavePlot" width="1200" height="144" aria-label="파형과 추정 비트"></canvas><span></span><div id="pitchSelection" hidden></div></div>
         <div class="row"><button id="recordingPlay">재생</button><small id="recordingHint"></small></div>
         <strong id="recordingSummary"></strong>
+        <details id="pitchPanel">
+          <summary>AI MIDI 변환 · Basic Pitch</summary>
+          <p>분석한 음원의 음표와 강도를 추정합니다. 멜로디와 저음역은 음표 선택 방식이며 악기나 음색을 분리하지 않습니다.</p>
+          <fieldset id="pitchInputs">
+            <div class="row"><label>시작(초) <input id="pitchStart" type="number" min="0" step="any" value="0"></label>
+            <label>끝(초) <input id="pitchEnd" type="number" min="0" step="any"></label><button id="pitchAll">전체</button>
+            <label>보정 방식 <select id="pitchMode"><option value="all">전체 음표</option><option value="lead">주요 멜로디 중심</option><option value="low">저음역 중심 (52 이하)</option><option value="range">사용자 지정 음역</option></select></label></div>
+            <details id="pitchAdvanced"><summary>검출 및 보정 설정</summary>
+              <div class="row">
+              <label>검출 민감도 <input type="range" id="pitchSense" value="50"></label>
+              <label>최소 길이(ms) <input type="number" id="pitchMin" value="80" min="0" max="2000"></label>
+              <label>최저음 <input type="number" id="pitchLow" min="21" max="108" value="21"></label>
+              <label>최고음 <input type="number" id="pitchHigh" min="21" max="108" value="108"></label>
+              <label><input id="pitchDenoise" type="checkbox" checked> 약한 잡음 후보 제거</label>
+              <label>퀀타이즈 <select id="pitchGrid"><option value="0">사용 안 함</option><option value="2">8분음표</option><option value="4">16분음표</option></select></label>
+              <label>BPM <input id="pitchBpm" type="number" min="30" max="300" step="any"></label>
+              <label><input type="checkbox" id="pitchWheel"> 피치 벤드 (단선율만)</label></div>
+              <small>민감도와 구간은 재변환 시 반영합니다. 나머지는 즉시 적용됩니다. BPM은 시간 변환과 격자에 쓰며, 미확인 시 120을 사용합니다.</small>
+            </details>
+          </fieldset>
+          <div class="row"><button class="primary" id="pitchRun">MIDI 변환 시작</button><button hidden id="pitchCancel">취소</button></div>
+          <progress id="pitchProgress" hidden max="100"></progress>
+          <p id="pitchStatus" role="status"></p>
+          <div id="pitchOutput" hidden>
+            <div class="row"><label>결과 <select id="pitchVersion"><option value="clean">보정 MIDI</option><option value="raw">원본 추출 MIDI</option></select></label>
+            <label>재생 악기 <select id="pitchProgram"></select></label>
+            <label>확대 <input id="pitchZoom" type="range" min="1" max="16" value="1"></label></div>
+            <p id="pitchCount"></p>
+            <div id="pitchViewport"><div id="pitchStrip"><canvas id="pitchRoll" height="260" aria-label="시간에 따른 MIDI 음높이"></canvas><i></i></div></div>
+            <div class="row"><button id="pitchListen">원음 구간</button><button id="pitchPlay" class="primary">MIDI 듣기</button><button id="pitchSave">MIDI 저장</button></div>
+            <div class="row"><label>보내기 <select id="pitchTarget">
+              <option value="0">스튜디오 · 음악 A (파일 1)</option><option value="1">스튜디오 · 음악 B (파일 2)</option>
+              <option value="profile">MIDI 분석</option><option value="recommend">재작곡용 추천</option>
+              <option value="ref">정밀 궁합 · 기준 A</option><option value="candidate">정밀 궁합 · 후보 B</option>
+            </select></label><button id="pitchUse">선택한 결과 사용</button></div>
+            <small>스튜디오에 두 파일을 준비하면 합쳐 듣기, 구간 및 전체 곡 재작곡을 사용할 수 있습니다.</small>
+          </div>
+          <a href="./assets/pitch/NOTICE.txt" target="_blank" rel="noopener">Basic Pitch · TensorFlow.js · Apache 2.0</a>
+        </details>
+
         <div class="row"><button id="recordingRecommend" class="primary">재작곡용 음악 추천</button></div>
         <small>음향 기반 예상치입니다. 정밀 궁합과 재작곡에는 두 MIDI 파일이 필요합니다.</small>
         <details><summary>상세 분석 · 음량과 음색</summary>
@@ -415,7 +455,7 @@ function makePlayer(volume, update, done, levelForRole) {
           const clip = notes.filter(n => n.start < to && n.start + n.duration > start)
             .map(n => {
               const at = Math.max(start, n.start);
-              return { ...n, start: at, duration: Math.min(to, n.start + n.duration) - at };
+              return { ...n, bendOffset:at-n.start, start: at, duration: Math.min(to, n.start + n.duration) - at };
             }).sort((a, b) => a.start - b.start);
           let index = 0;
           function schedule() {
@@ -1371,6 +1411,14 @@ function midiBytes(notes, bpm, length, ppqn = 960, sections = [],meter="4/4") {
     const end = Math.min(endTick, Math.max(start + 1, Math.round((note.beat + note.beats) * ppqn)));
     events.push({ tick: start, order: 1, bytes: [144 | ch, note.key, note.velocity] });
     events.push({ tick: end, order: 0, bytes: [128 | ch, note.key, 0] });
+    if (name === 'Basic Pitch' && note.bends?.length) {
+      for (const [seconds, shift] of note.bends) {
+        const wheel = Math.min(16383, Math.max(0, Math.round(8192 + shift * 8192 / 6)));
+        const tick = start + Math.round(seconds * ppqn * bpm / 60);
+        if (tick < end) events.push({tick, order: 2, bytes: [224 | ch, wheel & 127, wheel >> 7]});
+      }
+      events.push({tick: end, order: 0, bytes: [224 | ch, 0, 64]});
+    }
   }
   const [numerator,denominator]=meter.split('/').map(Number);
   // Internal beats are quarter bars. Set the SMF division to preserve their exact ticks.
@@ -1426,6 +1474,8 @@ $('rewriteSave').onclick = () => {
 <script src="./discover.js"></script>
 <script src="./moods.js"></script>
 <script src="./recording.js"></script>
+<script src="./pitch-engine.js"></script>
+<script src="./transcribe.js"></script>
 <script src="./projects.js"></script>
 <script src="./compatibility-core.js"></script>
 <script src="./external-profile.js"></script>
